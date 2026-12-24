@@ -1,0 +1,10 @@
+# Only the game itself goes online. Everything else in this folder stays on this computer.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/serve.mjs
+!/game/
+# temporary test pages
+/game/_*
