@@ -21,12 +21,12 @@ export const MONSTERS = [
   { id: 'oracle', name: 'Oracle', foe: 'mage', tier: 3, text: 'Sees the price of everything' },
 ];
 export const BOSSES = [
-  { id: 'noun', name: 'Noun of the Day', foe: 'any', from: 'Nouns', text: 'A new head and a new family every visit' },
+  { id: 'noun', name: 'Head of the Day', foe: 'any', from: 'Nouns', text: 'A new head and a new family every visit' },
   { id: 'toad', name: 'Croak the Swamp Sage', foe: 'mage', from: 'CrypToadz', text: 'Its tongue takes your weapon for 3 s' },
   { id: 'blit', name: 'Blit', foe: 'stone', from: 'Blitmap', text: 'Four colours, and a new attack for each picture' },
   { id: 'runner', name: 'Runner Zero', foe: 'two', from: 'Chain Runners', text: 'Glitches into another family at half HP' },
   { id: 'owl', name: 'Moon Owl', foe: 'beast', from: '', text: 'Sleeps by day, wide awake at night' },
-  { id: 'mfer', name: 'mfer', foe: 'mage', from: 'mfers', text: 'Ignores you until it is hit. Then it types' },
+  { id: 'mfer', name: 'Lazy Typist', foe: 'mage', from: 'mfers', text: 'Ignores you until it is hit. Then it types' },
   { id: 'goblin', name: 'Grumblegut', foe: 'beast', from: 'goblintown', text: 'The less life it has, the faster it swings' },
   { id: 'anon', name: 'The Anon', foe: 'spirit', from: '', text: 'Three of them. Only one is real' },
   { id: 'doll', name: 'Porcelain Doll', foe: 'stone', from: '', text: 'Spins when her spring is wound up' },
