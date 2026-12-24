@@ -276,7 +276,7 @@ const release = (e) => { fingers.delete(e.pointerId); pinch = 0; };
 canvas.addEventListener('pointerup', (e) => {
   const p = press; press = null; release(e); if (below) { if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) deep.tap(e.clientX, e.clientY); return; }
   if (p && place && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) { pick(e.clientX, e.clientY, true); shift(...roomNear(spot.x, spot.z, .12, 40)); return; }
-  if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6 && performance.now() - p.at < 500) { const aim2 = !world.stage && target(e.clientX, e.clientY); if (aim2) { if (e.pointerType !== 'mouse') { hot2 = aim2; flash = .7; } if (aim2.act) { endJob(); me.hold = HOLD; if (aim2.act()) return; } } const t = pick(e.clientX, e.clientY); if (t) { if (world.stage) setAuto(false); else { endJob(); me.hold = HOLD; } if (go(...t)) { const q = me.path[me.path.length - 1]; mark.position.set(q[0], map.floorAt(...q) + .06, q[1]); mark.visible = true; } }  }
+  if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6 && performance.now() - p.at < 500) { const aim2 = !world.stage && target(e.clientX, e.clientY); if (aim2) { if (e.pointerType !== 'mouse') { hot2 = aim2; flash = .7; } if (aim2.act) { endJob(); me.hold = HOLD; if (aim2.act()) return; } } const t = pick(e.clientX, e.clientY); if (t) { if (world.stage) setAuto(false); else { endJob(); me.hold = HOLD; } const tall = !world.stage && !map.indoors(me.x, me.z) && !map.indoors(...t) && me.stamina >= 1 && !full('grass') && world.tallAt(...t, 1.05) > 30; if (tall) startJob('mow', { at: t, left: 1 }); if (tall ? me.path.length : go(...t)) { const q = me.path[me.path.length - 1]; mark.position.set(q[0], map.floorAt(...q) + .06, q[1]); mark.visible = true; } }  }
 });
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (below) { deep.zoomBy(Math.exp(-e.deltaY * (e.deltaMode ? .036 : .0013))); return; } view.tZoom = clamp(view.tZoom * Math.exp(-e.deltaY * (e.deltaMode ? .036 : .0013)), .65, 4.5); }, { passive: false });
@@ -759,15 +759,19 @@ function nextUp() { // the list at the top of the shop
 }
 $('next').onclick = (e) => { const to = e.target.closest('button')?.dataset.go; if (to) { shop(false); $(to).click(); return; } const key = e.target.closest('button')?.dataset.step; if (key) about2(key).buy(); };
 // ---- the first steps of a new player, one at a time. Whoever has played before does not see them
+const oreFirst = () => me.eth < 6 ? 'Mine' : 'Show';
+function cutNow() { // sends him to the grass at once
+  if (me.stamina < 1) return popup('Too tired'); if (full('grass')) return popup('No room for more grass'); let at = null; for (let i = 0; i < 6 && !at; i++) at = lawn(); if (!at) return popup('The grass is still short'); me.hold = HOLD; mark.visible = false; startJob('mow', { at, left: 6 });
+}
 const TOUR = [
-  { text: 'Gather 20 grass', tip: 'He works on his own. Tap tall grass to send him there', now: () => [me.grass, 20] },
-  { text: 'Earn 20 coins', tip: 'Sell some grass in the Shop', now: () => [me.coins, 20], go: () => { shop(true); aisle('sell'); } },
-  { text: 'Upgrade the mine', tip: 'Takes 6 Etherite and 20 coins', now: () => [mineLv(), 1], go: () => { shop(true); aisle('all'); } },
-  { text: 'Craft a piece of armour', tip: 'Look at Next in the Shop', now: () => [Object.keys(me.made).filter((k) => !k.startsWith('w:')).length, 1], go: () => { shop(true); aisle('next'); } },
+  { text: 'Gather 20 grass', tip: 'Press Cut grass, or tap tall grass', label: () => 'Cut grass', now: () => [me.grass, 20], go: () => cutNow() },
+  { text: 'Earn 20 coins', tip: 'Sell some grass in the Shop', label: () => 'Sell', now: () => [me.coins, 20], go: () => { shop(true); aisle('sell'); } },
+  { text: 'Upgrade the mine', tip: 'Takes 6 Etherite and 20 coins', label: oreFirst, now: () => [mineLv(), 1], go: () => { if (me.eth < 6) return $('mine').click(); shop(true); aisle('all'); } },
+  { text: 'Craft a piece of armour', tip: 'Takes 6 Etherite and 15 coins', label: oreFirst, now: () => [Object.keys(me.made).filter((k) => !k.startsWith('w:')).length, 1], go: () => { if (me.eth < 6) return $('mine').click(); shop(true); aisle('next'); } },
   { text: 'Clear floor 1 of the dungeon', tip: 'Pick the best weapons, then Enter', now: () => [me.deep.best, 1], go: () => descent(true) } ];
 function guide() {
   while (TOUR[me.tour] && TOUR[me.tour].now()[0] >= TOUR[me.tour].now()[1]) { me.tour++; const end = me.tour >= TOUR.length, c = end ? 50 : 10; me.coins += c; popup(end ? `You know your way around! +${c} coins` : `Well done! +${c} coins`, me.x, me.y + 2.2, me.z, true); hear('better'); $('count').textContent = num(me.coins); if (end) me.tour = 9; }
-  const t = TOUR[me.tour], box = $('first'); box.hidden = !t || !!world.stage; if (!t) return; const [n, of] = t.now(), html = `<div><b>First steps ${me.tour + 1} of ${TOUR.length}</b><span>${t.text}${of > 1 ? ` (${num(Math.floor(n))}/${of})` : ''}</span><small>${t.tip}</small></div>${t.go ? '<button data-first="go">Show</button>' : '<span></span>'}<button class="skip" data-first="skip" aria-label="Skip the first steps" title="Skip the first steps">\u2715</button>`; if (guide.now !== html) { guide.now = html; box.innerHTML = html; }
+  const t = TOUR[me.tour], box = $('first'); box.hidden = !t || !!world.stage; if (!t) return; const [n, of] = t.now(), html = `<div><b>First steps ${me.tour + 1} of ${TOUR.length}</b><span>${t.text}${of > 1 ? ` (${num(Math.floor(n))}/${of})` : ''}</span><small>${t.tip}</small></div>${t.go ? `<button data-first="go">${t.label ? t.label() : 'Show'}</button>` : '<span></span>'}<button class="skip" data-first="skip" aria-label="Skip the first steps" title="Skip the first steps">\u2715</button>`; if (guide.now !== html) { guide.now = html; box.innerHTML = html; }
 }
 $('first').onclick = (e) => { const a = e.target.closest('button')?.dataset.first; if (a === 'go') TOUR[me.tour]?.go(); else if (a === 'skip') { me.tour = 9; guide(); save(); } };
 // ---- welcome back: after ten minutes without a touch it says what has happened, and after a closed game Kilativ has put something aside
