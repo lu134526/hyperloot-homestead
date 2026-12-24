@@ -13,10 +13,11 @@ export function clean(raw) { // a save with nothing in it that should not be the
   for (const k of ['coins', 'potions', ...KINDS]) out[k] = count(s[k]);
   { const f = obj(s.meals); out.meals = { fish: count(f.fish, 99), eggs: count(f.eggs, 99), veg: count(f.veg, 99) }; }
   out.made = table(s.made, 1); out.tools = table(s.tools, 10); out.up = table(s.up, 10); out.book = table(s.book); out.own = table(s.own, 20); out.look = table(s.look, 9);
-  out.gear = Object.fromEntries([...SLOTS, 'weapon'].map((k) => [k, (k === 'weapon' ? WEAPONS.some((w) => w.id === gear[k]) : Object.hasOwn(ITEMS, gear[k] || '')) ? gear[k] : '']));
+  const dressed = (g) => Object.fromEntries([...SLOTS, 'weapon'].map((k) => [k, (k === 'weapon' ? WEAPONS.some((w) => w.id === g[k]) : Object.hasOwn(ITEMS, g[k] || '')) ? g[k] : ''])), pair = (l) => (Array.isArray(l) ? l : []).filter((a, i, all) => WEAPONS.some((w) => w.id === a) && all.indexOf(a) === i).slice(0, 2);
+  out.gear = dressed(gear); out.tour = count(s.tour ?? 9, 9); out.pin = /^[a-z]{1,24}$/.test(s.pin) ? s.pin : ''; out.locks = Object.fromEntries(KINDS.filter((k) => obj(s.locks)[k]).map((k) => [k, 1])); out.fit = s.fit === 1 ? 1 : 0; out.fits = [0, 1].map((i) => { const f = obj(Array.isArray(s.fits) ? s.fits[i] : null); return f.gear ? { gear: dressed(obj(f.gear)), arms: pair(f.arms) } : null; });
   out.put = (Array.isArray(s.put) ? s.put : []).filter((p) => Array.isArray(p) && /^[a-z]{1,24}$/.test(p[0]) && p.slice(1, 4).length === 3 && p.slice(1, 4).every(Number.isFinite)).slice(0, 80).map(([id, x, z, a]) => [id, part(x, -6, 6), part(z, -6, 6), part(a, -20, 20)]);
   out.pal = { love: count(pal.love, 20), tame: pal.tame === true, stole: count(pal.stole) }; out.crew = { food: part(crew.food, 0, 7200), dug: part(crew.dug, 0, 1e7), made: count(crew.made), jobs: JOBS.test(crew.jobs) ? crew.jobs : 'all' };
-  { const d = obj(s.deep), arms = (Array.isArray(d.arms) ? d.arms : []).filter((a, i, l) => WEAPONS.some((w) => w.id === a) && l.indexOf(a) === i).slice(0, 2); out.deep = { best: count(d.best, 999), floor: Math.max(1, count(d.floor, 1000)), seed: count(d.seed, 1e6), met: table(d.met, 1), xp: count(d.xp), arms, again: d.again === true }; }
+  { const d = obj(s.deep), arms = pair(d.arms); out.deep = { best: count(d.best, 999), floor: Math.max(1, count(d.floor, 1000)), seed: count(d.seed, 1e6), met: table(d.met, 1), xp: count(d.xp), arms, again: d.again === true, pick: d.pick !== false }; }
   if (s.box) out.box = Object.fromEntries(KINDS.map((k) => [k, count(obj(s.box)[k])])); if (Array.isArray(s.hive)) out.hive = [count(s.hive[0], 3), count(s.hive[1], 300)];
   return out;
 }

@@ -72,14 +72,16 @@ export function createDeep(renderer, hooks) {
     const g = makeMonster(m.id, m.head ? { head: m.head } : undefined), box = new THREE.Box3().setFromObject(g), tag = document.createElement('div'); m.tall = min(2.5, box.max.y) * m.size * (m.boss ? 1.05 : 1); g.traverse((q) => { if (q.isMesh) q.frustumCulled = false; }); stage.add(g); tag.className = 'over'; tag.innerHTML = `${sign(m.foe, 24)}<em>${monster(m.id).name}</em><i><b></b></i>`; if (m.boss && !m.copy) tag.classList.add('lord'); tag.hidden = true; labels.append(tag); who.set(m, { g, tag, t: Math.random() * 9, x: m.x, z: m.z, hop: 0, spin: 0, up: 0 });
   }
   function part(m) { const w = who.get(m); if (!w) return; stage.remove(w.g); free(w.g); w.tag.remove(); who.delete(m); }
+  let held = ''; const take = (hero0) => { const ids = hero0.arms.map((a) => a.id).join(); if (ids === held && looks.length) return; held = ids; for (const l of looks) { hero.remove(l); hooks.undress(l); } looks = hero0.arms.map((a) => { const l = hooks.dress(a.id); l.userData.cut = l.userData.away = false; l.visible = false; hero.add(l); return l; }); };
   function begin(plan, hero0, first) { // the next floor
+    take(hero0);
     for (const m of [...who.keys()]) part(m); labels.textContent = ''; D.plan = plan; D.floor = plan.floor; build(plan.floor); D.fight = new Fight(plan, hero0, { solid: SOLID, night: hooks.night() }); for (const m of D.fight.foes) join(m); chest.visible = pick.visible = pal.visible = false; open = 0; got = false; D.dead = 0; hero.rotation.z = 0; for (const s of shots) s.m.visible = false; for (const r of rings) r.m.visible = false; for (const o of lights) { o.run = null; o.m.visible = false; }
     const boss = D.fight.foes.find((m) => m.boss); $('bossbar').hidden = !boss; if (boss) { $('bossname').innerHTML = `${sign(boss.foe, 22)} ${boss.def.name}`; $('bosstext').textContent = boss.def.text; } focus.set(D.fight.h.x * .4, .6, D.fight.h.z * .4); hooks.on('floor', plan); hud(true); if (boss) { hear('bossin', null, .8); hear('voice:' + boss.id, boss, 1, 'wake'); spoke = time; } warm = first ? 3 : 1; white = 1;
   }
   Object.defineProperty(D, 'mood', { get() { const F = D.fight; return !F || F.phase !== 'fight' || !F.foes.some((m) => m.awake && !m.dead) ? 'calm' : F.foes.some((m) => m.boss && !m.dead) ? 'boss' : 'fight'; } }); // what the music goes by
   Object.assign(D, {
     view, camera, begin, scene,
-    enter(plan, hero0) { D.on = true; for (const l of looks) { hero.remove(l); hooks.undress(l); } looks = hero0.arms.map((a) => { const l = hooks.dress(a.id); l.userData.cut = l.userData.away = false; l.visible = false; hero.add(l); return l; }); view.tZoom = 1; begin(plan, hero0, true); },
+    enter(plan, hero0) { D.on = true; held = ''; view.tZoom = 1; begin(plan, hero0, true); },
     leave() { D.on = false; for (const m of [...who.keys()]) part(m); labels.textContent = ''; for (const l of looks) { hero.remove(l); hooks.undress(l); } looks = []; D.fight = null; },
     turnBy(dx, dy) { view.tYaw = clamp(view.tYaw + dx, .12, 1.45); view.tPitch = clamp(view.tPitch + dy, .3, 1.1); }, zoomBy(k) { view.tZoom = clamp(view.tZoom * k, .8, 2.4); },
     tap(cx, cy) { // on a monster: that one first. On the floor: go there
@@ -124,7 +126,7 @@ export function createDeep(renderer, hooks) {
   };
   let noted = 0; function hud(all) {
     const F = D.fight; if (!F) return; const h = F.h, boss = F.foes.find((m) => m.boss && !m.copy); $('deephp').textContent = `HP ${Math.ceil(h.hp)} / ${h.max}`; $('deephpbar').style.transform = `scaleX(${h.hp / h.max})`; if (boss?.dead > .8) $('bossbar').hidden = true; if (boss) $('bossfill').style.transform = `scaleX(${boss.hp / boss.max})`; $('deepward').style.transform = `scaleX(${min(1, h.shield / h.max)})`;
-    if (all) { $('deepfloor').textContent = `Floor ${D.floor}`; $('deepname').textContent = theme.name; $('slots').innerHTML = h.arms.map((a) => `<div class="slot" title="${weapon(a.id).name}. Skill, ${SKILLS[a.id][0]}: ${SKILLS[a.id][1]}"><img src="./img/gear/arms-${a.id}.png" alt="${weapon(a.id).name}">${sign({ blade: 'beast', heavy: 'stone', wand: 'spirit', book: 'mage' }[a.w.type], 24)}<em>Lv ${a.lv}</em><u></u></div>`).join(''); }
+    if (all) { $('deepfloor').textContent = `Floor ${D.floor}`; $('deepname').textContent = theme.name; $('slots').innerHTML = h.arms.map((a) => `<div class="slot" title="${weapon(a.id).name}. Skill, ${SKILLS[a.id][0]}: ${SKILLS[a.id][1]}"><img src="./img/gear/arms-${a.id}.png" alt="${weapon(a.id).name}">${sign({ blade: 'beast', heavy: 'stone', wand: 'spirit', book: 'mage' }[a.w.type], 24)}<em>${a.star ? '\u2605' : `Lv ${a.lv}`}</em><u></u></div>`).join(''); }
     [...$('slots').children].forEach((e, i) => { e.classList.toggle('on', i === h.hand); e.classList.toggle('lost', i === h.hand && h.lost > 0); const q = clamp(1 - h.arms[i].cool / COOL); e.classList.toggle('ready', q >= 1); e.lastElementChild.style.transform = `scaleX(${q})`; }); $('sips').textContent = h.sips; $('deepsip').disabled = h.sips < 1 || h.hp >= h.max; const n = F.alive().length; if (F.phase === 'fight' && n !== noted) hooks.on('left', n); noted = n;
   }
 

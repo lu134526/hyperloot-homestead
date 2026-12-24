@@ -16,6 +16,10 @@ export const WEAPONS = [
 export const FOES = { beast: 'Beasts', stone: 'Stone', spirit: 'Spirits', mage: 'Mages' }, STRONG = 1.5, WEAK = .7;
 export const MATCH = { blade: ['Blade', 'beast', 'stone'], heavy: ['Heavy', 'stone', 'spirit'], wand: ['Wand', 'spirit', 'mage'], book: ['Book', 'mage', 'beast'] };
 export const against = (w, foe) => foe === MATCH[w.type][1] ? STRONG : foe === MATCH[w.type][2] ? WEAK : 1;
+// what each one is best at: many foes, one big foe, or foes that hit hard. Every floor has a mood of its own
+export const MOODS = { crowd: ['crowds', 'Crowded', 'more foes, but weaker ones'], boss: ['bosses', 'Boss', 'one big foe'], danger: ['dangerous floors', 'Dangerous', 'foes hit harder'] };
+export const ROLE = { shortsword: 'danger', falchion: 'boss', scimitar: 'crowd', longsword: 'crowd', katana: 'boss', club: 'danger', quarterstaff: 'danger', mace: 'boss', maul: 'crowd', warhammer: 'boss', wand: 'crowd', bonewand: 'boss', ghostwand: 'danger', gravewand: 'crowd', book: 'boss', tome: 'danger', chronicle: 'danger', grimoire: 'boss' };
+export const LEARN = .7, learned = (own, best) => Math.max(own, Math.floor(best * LEARN)); // in the dungeon no weapon fights at less than this share of the best one's level
 // and every single one has a trick of its own: name, what it says, and the numbers for the fight (times in seconds, the rest as shares)
 export const TRICKS = {
   shortsword: ['Quick Cut', 'every 4th hit strikes twice', { every: 4, again: 1 }],

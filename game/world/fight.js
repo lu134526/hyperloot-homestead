@@ -1,6 +1,6 @@
 // The rules of the dungeon: what waits on a floor, who hits whom and how hard. No pictures here (they are in deep.js),
 // so a whole floor can also be played in a blink, to tell how hard it will be.
-import { WEAPONS, weapon, hitOf, against, TRICKS, SKILLS, COOL } from '../weapons.js';
+import { WEAPONS, weapon, hitOf, against, TRICKS, SKILLS, COOL, ROLE, MATCH } from '../weapons.js';
 import { MONSTERS, BOSSES, SPECIAL, monster } from './monsters.js';
 
 const { hypot, atan2, sin, cos, min, max, round, floor: down, PI } = Math;
@@ -17,6 +17,8 @@ const HEADS = { shark: 'beast', brick: 'stone', ghost: 'spirit', wizard: 'mage' 
 export const BOSS_EVERY = 10, bossOn = (f) => f % BOSS_EVERY ? null : BOSSES[(f / BOSS_EVERY - 1) % BOSSES.length]; // one after the other, and then from the start
 // once in a while somebody else stands there. It is rolled anew every time he steps onto a boss floor, so going in and out again finds them
 export const SPECIAL_ODDS = .25, rollSpecial = (f, r = Math.random) => f % BOSS_EVERY || r() >= SPECIAL_ODDS ? null : SPECIAL[down(r() * SPECIAL.length)].id;
+const blend = (a, b) => { let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return (h ^ h >>> 16) >>> 0; };
+export const EASE = { crowd: [.82, .86], danger: [.97, 1.28], boss: [1.05, 1.03] }; // life and damage of the foes on such a floor
 const late = (f) => max(0, f - BOSS_EVERY * BOSSES.length); // below the last boss it only gets harder
 export const lifeAt = (f) => 88 + 5.9 * (f - 1) + 16 * late(f), painAt = (f) => 1 + .15 * (f - 1) ** .6 + .06 * late(f);
 // power: the attack of his two strongest weapons and half the HP of the armour he wears. Every floor asks for some, and lets nobody in with less
@@ -34,16 +36,19 @@ export function planFloor(f, seed = 1, special = null) {
   const who = special ? monster(special) : bossOn(f);
   if (who) { const head = Object.keys(HEADS)[down(r() * 4)], foe = who.foe === 'any' ? HEADS[head] : who.foe === 'two' ? 'stone' : who.foe; foes.push({ id: who.id, foe, boss: true, head: who.id === 'noun' ? head : undefined }); for (let i = 0; i < min(3, 1 + down(f / 30)); i++) foes.push(of(i % 2 ? b : foe)); }
   else for (let i = 0; i < n; i++) foes.push(of(i < first ? a : b));
+  const q = r(), mood = who ? 'boss' : f < 4 ? '' : q < .4 ? 'crowd' : q < .75 ? 'danger' : ''; if (mood === 'crowd') for (let i = 0; i < 2; i++) foes.push(of(i ? b : a));
+  const liked = WEAPONS.filter((w) => MATCH[w.type][1] === foes[0].foe), star = special ? planFloor(f, seed).star : liked[blend(f, seed) % liked.length].id; // star: the favourite of this floor
   const mix = {}; for (const m of foes) { const k = KIND[m.id][0]; mix[m.foe] = (mix[m.foe] || 0) + k; } const all = Object.values(mix).reduce((p, q) => p + q, 0); for (const k in mix) mix[k] /= all;
-  return { floor: f, seed, foes, mix, boss: who?.id || null, special: special || null, theme: down((f - 1) / BOSS_EVERY) % 3 };
+  return { floor: f, seed, foes, mix, mood, star, boss: who?.id || null, special: special || null, theme: down((f - 1) / BOSS_EVERY) % 3 };
 }
 export const prize = (f, boss, r = Math.random) => ({ eth: max(1, down((.5 + .22 * min(f, 10) + .06 * max(0, f - 10)) * (boss ? 4 : 1) * (.85 + r() * .3) + r())), coins: round((2 + min(f, 10) + .3 * max(0, f - 10)) * (boss ? 3 : 1) * (.85 + r() * .3)) }); // what lies in the chest
 // which of two weapons he takes against a family: always the one that beats it. If both do or neither does, the one that hits harder
-export const ahead = (a, b, foe) => { const p = against(a.w, foe), q = against(b.w, foe); return p > 1 !== q > 1 ? p > 1 : hitOf(a.w, a.lv) * p >= hitOf(b.w, b.lv) * q; };
+export const hits = (a) => a.hit || hitOf(a.w, a.lv), ahead = (a, b, foe) => { const p = against(a.w, foe), q = against(b.w, foe); return p > 1 !== q > 1 ? p > 1 : hits(a) * p >= hits(b) * q; };
 // the two weapons that do most against such a mix of families
-export function bestPair(mix, level) {
-  let best = null, top = -1; for (const a of WEAPONS) for (const b of WEAPONS) { if (a === b) continue; let n = 0; const p = { w: a, lv: level(a.id) }, q = { w: b, lv: level(b.id) }; for (const f in mix) { const u = ahead(p, q, f) ? p : q; n += mix[f] * hitOf(u.w, u.lv) * against(u.w, f); } n = n * (a.type === b.type ? .97 : 1) + 1e-3 * (hitOf(a, level(a.id)) + hitOf(b, level(b.id))); if (n > top + 1e-9) { top = n; best = [a, b]; } }
-  const main = Object.keys(mix).sort((p, q) => mix[q] - mix[p])[0]; return best.sort((a, b) => hitOf(b, level(b.id)) * against(b, main) - hitOf(a, level(a.id)) * against(a, main)).map((w) => w.id);
+export function bestPair({ mix, mood }, arm) { // arm(id): { id, lv, hit }, how he would use it here
+  const all = WEAPONS.map((w) => ({ ...arm(w.id), w })), likes = (a) => ROLE[a.id] === mood ? 1.2 : 1; let best = null, top = -1;
+  for (const p of all) for (const q of all) { if (p === q) continue; let n = 0; for (const f in mix) { const u = ahead(p, q, f) ? p : q; n += mix[f] * hits(u) * likes(u) * against(u.w, f); } n = n * (p.w.type === q.w.type ? .97 : 1) + 1e-3 * (hits(p) + hits(q)); if (n > top + 1e-9) { top = n; best = [p, q]; } }
+  const main = Object.keys(mix).sort((p, q) => mix[q] - mix[p])[0]; return best.sort((a, b) => hits(b) * against(b.w, main) - hits(a) * against(a.w, main)).map((a) => a.id);
 }
 
 export class Fight {
@@ -56,8 +61,8 @@ export class Fight {
     this.foes = plan.foes.map((o) => this.make(o)); this.spread();
   }
   make(o, small = 1) {
-    const [hp, hit, every, speed, reach, r, shot] = KIND[o.id], f = this.plan.floor, sleepy = o.id === 'owl' && this.night < .5, big = o.boss ? 1.3 : 1;
-    return { ...o, def: monster(o.id), hp: lifeAt(f) * hp * small * big, max: lifeAt(f) * hp * small * big, hit: painAt(f) * hit * small * (o.boss ? 1.35 : 1), every: every * (o.id === 'owl' && this.night >= .5 ? .8 : 1), speed, reach, r: r * (small < 1 ? .75 : 1), size: small < 1 ? .72 : 1, shot, x: 0, z: 0, a: 0, cd: .6 + this.rnd() * .8, swing: -1, awake: false, sleepy, stun: 0, bleed: 0, weak: 0, curse: 0, struck: false, flinch: 0, back: 0, n: 0, dead: 0 };
+    const [hp, hit, every, speed, reach, r, shot] = KIND[o.id], f = this.plan.floor, sleepy = o.id === 'owl' && this.night < .5, [life, pain] = EASE[this.plan.mood] || [1, 1], big = (o.boss ? 1.3 : 1) * life;
+    return { ...o, def: monster(o.id), hp: lifeAt(f) * hp * small * big, max: lifeAt(f) * hp * small * big, hit: painAt(f) * pain * hit * small * (o.boss ? 1.35 : 1), every: every * (o.id === 'owl' && this.night >= .5 ? .8 : 1), speed, reach, r: r * (small < 1 ? .75 : 1), size: small < 1 ? .72 : 1, shot, x: 0, z: 0, a: 0, cd: .6 + this.rnd() * .8, swing: -1, awake: false, sleepy, stun: 0, bleed: 0, weak: 0, curse: 0, struck: false, flinch: 0, back: 0, n: 0, dead: 0 };
   }
   clear(x, z, r = .3) { return Math.abs(x) < ROOM - r && Math.abs(z) < ROOM - r && this.solid.every(([a, b, q]) => hypot(x - a, z - b) > q + r); }
   spread() { // in small groups, away from the way in
@@ -88,7 +93,7 @@ export class Fight {
     if (m.id === 'paperhands' && !m.fled && m.hp < m.max / 2) { m.fled = true; m.back = 1.6; }
   }
   near(m, r) { return this.foes.filter((o) => o !== m && !o.dead && hypot(o.x - m.x, o.z - m.z) < r + o.r); }
-  base() { const a = this.arm; return this.h.might * hitOf(a.w, a.lv) * TYPE[a.w.type][1] / 1.5; }
+  base() { const a = this.arm; return this.h.might * hits(a) * TYPE[a.w.type][1] / 1.5; }
   strike(m) {
     const a = this.arm, q = a.trick, k = against(a.w, m.foe), h = this.h; let n = this.base() * k * (.9 + this.rnd() * .2); a.n++; h.row++;
     const kind = k > 1 ? 'strong' : k < 1 ? 'weak' : '', name = TRICKS[a.id][0], show = () => this.say('trick', { name, m });
