@@ -91,12 +91,8 @@ Object.assign(CHEST, {
     const C = (u, v) => { const th = (u - .5) * TAU, k = 1 - v, y0 = 1.165 - .035 * cos(th * 2), rr = lerp(.17, .375, k ** .7); return [rr * sin(th), lerp(y0, 1.46, v), rr * lerp(.95, .82, k) * cos(th) + .012]; }; T.add(mesh(surf(C, 80, 10, true), NET(), 'Mantle'), mesh(edge(C, 0, .02, 80), R, 'MantleTrim'));
     arms(N, 1.08, (sh) => { const Q = turned([[.128, -.2], [.118, -.1], [.095, -.02], [.03, .02]]); sh.add(mesh(surf(Q, 26, 4, true), K, 'Sleeve'), mesh(hoop(.129, .015, -.2), R, 'SleeveTrim')); });
   },
-  studded(N, T, body) { // the shape of the leather cuirass, with rows of steel studs
-    CHEST.leather(N, T, body); const S = M.steel(), row = (y, off, n, a = PI) => Array.from({ length: n }, (_, i) => onRobe(lerp(-a, a, (i + .5) / n), y, off)), full = (y) => .042 * sin(PI * min(1, max(0, (y - .84) / .6))) ** .8;
-    for (const [y, n, o] of [[1.27, 18, .014], [1.115, 20, .012], [1.005, 20, .014]]) studs(T, row(y, o + full(y), n), .0135, S);
-    for (const s of [-1, 1]) studs(T, Array.from({ length: 8 }, (_, i) => onRobe(s * lerp(.5, 2.9, i / 7), .79, .057)), .0135, S);
-    for (const s of [-1, 1]) studs(T, Array.from({ length: 5 }, (_, i) => onRobe(s * .37, .85 - i * .065, .055)), .012, S);
-    for (const [L, s] of [['R', -1], ['L', 1]]) studs(N['shoulder' + L], [-1.1, -.55, 0, .55, 1.1].map((a) => [s * (.006 + .205 * cos(a) ** .8), .005 - .02 * cos(a), .15 * sin(a)]), .0135, S);
+  studded(N, T, body) { // the carved cuirass of the leather set, held by one rivet on each shoulder, as in the picture
+    CHEST.leather(N, T, body); for (const [L, s] of [['R', -1], ['L', 1]]) studs(N['shoulder' + L], [[s * .02, .085, .125]], .0165, M.steel());
   },
   hard(N, T) { // pieces of blue leather, sewn, patched and buttoned together
     const B = BLUE(), H = BLUEHEM(), D = NAVY(), S = M.steel();
@@ -211,7 +207,7 @@ Object.assign(HAND, {
   holy(ha) { cuff(ha, [[.09, -.02], [.098, .04], [.106, .1]], IVORY(), [[.107, .015, .1, GOLD()], [.092, .01, -.015, GOLD()]], 'HolyGauntlets'); plateOn(ha, IVORY()); knuckles(ha, IVORY()); },
   plate(ha) { const W = WARM(), P = (u, v) => { const th = (u - .5) * TAU, r = lerp(.09, .122, v) * (1 + .05 * abs(sin(th * 3))); return [r * sin(th), lerp(-.02, .1 + .03 * cos(th * 2), v), r * cos(th)]; }; ha.add(mesh(surf(P, 36, 5, true), W, 'Gauntlets'), mesh(edge(P, 1, .008, 36), JOINT(), 'CuffRing'), mesh(hoop(.094, .012, 0), JOINT(), 'CuffRing')); plateOn(ha, W); knuckles(ha, W); },
   ring(ha) { cuff(ha, [[.088, -.025], [.098, .03], [.124, .115]], BRONZE(), [[.124, .009, .115, BRONZE()], [.091, .009, -.015, JOINT()]], 'HeavyGloves'); studs(ha, Array.from({ length: 8 }, (_, i) => { const a = (i + .5) / 8 * TAU; return [.121 * sin(a), .092, .121 * cos(a)]; }), .008, JOINT()); plateOn(ha, BRONZE()); },
-  studded(ha) { cuff(ha, [[.092, -.02], [.1, .035], [.102, .105]], M.tooled(3), [[.103, .013, .105, TAN()], [.094, .011, -.012, TAN()]], 'StuddedLeatherGloves'); studs(ha, Array.from({ length: 9 }, (_, i) => { const a = (i + .5) / 9 * TAU; return [.103 * sin(a), .045, .103 * cos(a)]; }), .0115, M.steel()); },
+  studded(ha) { cuff(ha, [[.092, -.02], [.1, .035], [.102, .105]], M.tooled(3), [[.103, .013, .105, TAN()], [.094, .011, -.012, TAN()]], 'StuddedLeatherGloves'); },
   hard(ha, s) { cuff(ha, [[.092, -.02], [.102, .04], [.104, .105]], OCHRE(), [[.104, .013, .105, OCHRERIM()], [.095, .013, 0, OCHRERIM()]], 'HardLeatherGloves'); ha.add(mesh(new THREE.BoxGeometry(.03, .026, .02).translate(s * .07, 0, -.075), M.steel(), 'Buckle')); },
   royal(ha) { const D = memo('s-darkglove', () => flat('#54483d', .75, 0, two)); cuff(ha, [[.088, -.02], [.096, .04], [.102, .09]], D, [[.102, .012, .09, D]], 'Gloves'); },
 });
@@ -221,7 +217,7 @@ Object.assign(FOOT, {
   holy(kn) { shaft(kn, [[.118, -.27], [.122, -.15], [.134, -.02]], IVORY(), [[.13, .008, -.09, SEAM()]], 'HolyGreaves'); shaft(kn, [[.137, -.055], [.142, .0]], GOLD(), [[.141, .013, .0, GOLD()]], 'GreaveTop'); toecap(kn, IVORY()); kn.add(mesh(hoop(.123, .012, -.235, 1.1).rotateX(.18), GOLD(), 'BootStrap')); },
   plate(kn) { const W = WARM(); shaft(kn, [[.118, -.27], [.124, -.16], [.134, -.07]], W, [], 'Greaves'); shaft(kn, [[.142, -.1], [.15, -.05], [.144, .005]], metal('fold', '#b0a792', { rough: .45, shiny: .45, cracks: 8 }), [[.144, .009, .005, JOINT()], [.142, .009, -.1, JOINT()]], 'GreaveFold'); toecap(kn, W); },
   ring(kn, s) { const U = UMBER(), E = UMBERRIM(); shaft(kn, [[.119, -.27], [.126, -.15], [.136, -.03]], U, [[.14, .026, -.005, E], [.137, .011, -.055, E]], 'HeavyBoots'); for (let i = 0; i < 3; i++) kn.add(mesh(new THREE.CapsuleGeometry(.008, .05, 3, 6).rotateZ(PI / 2 + .3).translate(0, -.1 - i * .045, .138 - i * .004), memo('s-lace', () => flat('#c9a27c', .8)), 'Lace')); },
-  studded(kn) { const Q = [[.119, -.27], [.126, -.15], [.138, 0]]; shaft(kn, Q, M.tooled(3), [[.139, .014, 0, TAN()], [.123, .012, -.2, TAN()]], 'StuddedLeatherBoots'); const V = (u) => { const a = (u - .5) * 2; return [.139 * sin(a * 1.2), -.055 - .055 * (1 - abs(a)), .146 * cos(a * 1.2) + .003]; }; kn.add(mesh(tube([...Array(9)].map((_, i) => V(i / 8)), .011, 20, 5), TAN(), 'Chevron')); studs(kn, Array.from({ length: 10 }, (_, i) => { const a = (i + .5) / 10 * TAU; return [.128 * sin(a), -.155, .134 * cos(a)]; }), .0115, M.steel()); },
+  studded(kn) { const Q = [[.119, -.27], [.126, -.15], [.138, 0]]; shaft(kn, Q, M.tooled(3), [[.139, .014, 0, TAN()], [.123, .012, -.2, TAN()]], 'StuddedLeatherBoots'); const V = (u) => { const a = (u - .5) * 2; return [.139 * sin(a * 1.2), -.055 - .055 * (1 - abs(a)), .146 * cos(a * 1.2) + .003]; }; kn.add(mesh(tube([...Array(9)].map((_, i) => V(i / 8)), .011, 20, 5), TAN(), 'Chevron')); },
   hard(kn, s) { shaft(kn, [[.119, -.27], [.126, -.15], [.137, 0]], OCHRE(), [[.138, .015, 0, OCHRERIM()]], 'HardLeatherBoots'); for (const y of [-.06, -.125]) kn.add(mesh(new THREE.BoxGeometry(.022, .032, .075).translate(s * (.138 + (y + .06) * .08), y, .01), OCHRERIM(), 'BootStrap'), mesh(new THREE.BoxGeometry(.01, .024, .024).translate(s * (.151 + (y + .06) * .08), y, .01), M.steel(), 'Buckle')); },
   royal(kn) { const W = memo('s-maroon', () => flat('#7d3540', .85, 0, two)), Z = (u, v) => { const th = (u - .5) * TAU, r = lerp(.15, .137, v); return [r * sin(th), lerp(-.1 - .022 * abs(sin(th * 4)), 0, v), r * cos(th) * 1.05]; }; kn.add(mesh(surf(Z, 48, 5, true), W, 'Shoes'), mesh(edge(Z, 0, .007, 48), memo('s-shoeedge', () => flat('#a85a64', .8)), 'BootTrim'), mesh(edge(Z, 1, .013, 40), W, 'BootTrim')); },
 });

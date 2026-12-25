@@ -24,7 +24,7 @@ Then open http://localhost:8123
 | --- | --- |
 | `game/` | the whole website, plain JavaScript modules |
 | `game/main.js` | the hero, jobs, bag, shop, saving |
-| `game/hero.js`, `gear.js`, `aura.js` | the hero, armour and set effects |
+| `game/hero.js`, `gear.js`, `suits.js`, `jewels.js` | the hero, armour and jewels |
 | `game/weapons.js` | weapons and their skills |
 | `game/world/` | the island, animals, monsters and the dungeon |
 | `game/engine/` | drawing: light, outlines, water, plants |

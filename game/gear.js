@@ -284,21 +284,3 @@ CHEST.bare = (N, T, body) => {
 };
 WAIST.bare = HAND.bare = FOOT.bare = () => {};
 HEAD.bare = (N, H) => { for (const s of [-1, 1]) H.add(mesh(new THREE.CylinderGeometry(.05, .05, .04, 12).rotateZ(PI / 2).translate(s * .15, 1.6, 0), JOINT(), 'Ear')); H.add(mesh(ball(0, 1.83, 0, .024), shine('#5fd8ff', 1.3), 'Lamp'), mesh(new THREE.CylinderGeometry(.01, .014, .06, 6).translate(0, 1.8, 0), JOINT(), 'Aerial')); };
-
-// ---------------------------------------------------------------- wings, for a whole set: an arm of bone, four fingers, and skin between them. The demon has only the bones left
-export function wings(N, body, bare) {
-  const K = bare ? M.bone() : WINE(), I = bare ? M.bone() : IVORY(), skin = bare ? M.goo() : memo('wingskin', () => { const r = rng(17), p = new Paint(256, 256, '#8e1d1e', .7); for (let i = 0; i < 26; i++) { let a = r(), b = r(); const q = [[a, b]]; for (let j = 0; j < 4; j++) q.push([a += (r() - .5) * .14, b += .07]); p.line(q, 2, 'rgba(30,4,8,.55)', { up: 1 }); } return p.grain(500, .14, r).mat({ ...two, emissive: '#7a1408', emissiveIntensity: .4 }, 1); });
-  const W = N.wings = node('Wings', 0, 1.27, -.27); W.scale.setScalar(bare ? 1.12 : 1.18); body.add(W);
-  for (const [L, s] of [['R', -1], ['L', 1]]) {
-    const w = N['wing' + L] = node('Wing' + L, s * .13, 0, 0), V = (x, y, z) => new THREE.Vector3(s * x, y, z), wrist = V(.4, .46, -.16), tips = [V(.92, .3, -.2), V(.86, -.14, -.25), V(.62, -.5, -.24), V(.3, -.62, -.16), V(.02, -.34, -.03)]; W.add(w);
-    w.add(mesh(horn([[0, 0, .02], [s * .13, .16, -.08], [s * .27, .36, -.14], wrist.toArray()], .062, .036, 16, 9), K, 'WingArm'), mesh(horn([wrist.toArray(), [s * .41, .56, -.14], [s * .36, .64, -.08]], .04), I, 'WingClaw'));
-    if (bare) w.add(mesh(ball(...wrist.toArray(), .055), K, 'Knuckle'), mesh(ball(s * .13, .16, -.08, .062), K, 'Knuckle'));
-    const ray = (i, t) => { const p = wrist.clone().lerp(tips[i], t), b = sin(PI * t) * .05; p.y += b * (i < 2 ? 1 : .4); p.x += s * b * (i < 4 ? 1 : 0); return p; };
-    for (let i = 0; i < 4; i++) {
-      w.add(mesh(horn([0, .3, .65, 1].map((t) => ray(i, t).toArray()), bare ? .031 : .026, bare ? .009 : .005, 16, 7), K, 'WingFinger'), mesh(cone(ray(i, .97).toArray(), ray(i, 1).addScaledVector(tips[i].clone().sub(wrist).normalize(), bare ? .11 : .07).toArray(), bare ? .017 : .013), I, 'FingerClaw'));
-      if (bare) { for (const t of [.34, .68]) w.add(mesh(ball(...ray(i, t).toArray(), .036 - t * .012), K, 'Knuckle')); }
-      const deep = bare ? .3 + .1 * (i % 2) : 1; // of the demon's skin only rags hang near the wrist
-      w.add(mesh(surf((u, v) => { const k = v * deep * (1 - (bare ? .55 : .2) * sin(PI * u)), a = ray(i, k), b = ray(i + 1, k); a.lerp(b, u); a.z -= .05 * sin(PI * u) * v; return a.toArray(); }, 10, 10), skin, 'WingSkin'));
-    }
-  }
-}

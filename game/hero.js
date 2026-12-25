@@ -4,10 +4,11 @@ import { fight, settle, stand, style, reach, digging, upright, seated } from './
 import { CHEST, WAIST, HEAD, HAND, FOOT } from './gear.js';
 import './suits.js'; // adds its sets to those of gear.js
 import { arm, weapon, pickaxe, sickle } from './weapons.js';
-import { crown } from './aura.js';
 import { RING } from './ring.js';
 import { neckPiece, ringPiece } from './jewels.js';
 import { DANCES, moves } from './world/dance.js';
+import { soften } from './cloth.js';
+import { Shape, under as within, letOut, tuck, hangBehind, front } from './layers.js';
 const { sin, cos, PI, abs, max, min, sqrt } = Math;
 let slot = ''; // the piece of gear being built, noted on every mesh
 const RING_SIZE = .64; // of the size it has in its own file
@@ -31,7 +32,7 @@ export const OUTFITS = [
   { id: 'hard', th: 'Hard Leather', face: 'aurum', eye: 'blue', book: 'book', kind: 'hard', glove: '#8f5f35', boot: '#8f5f2c', cuff: '#6d441c', gem: '#3fc8f0', hem: .66, glow: '#8fe0ff', halo: 2.08 },
   { id: 'royal', th: 'Royal', face: 'nimbus', eye: 'purple', book: 'tome', kind: 'royal', weave: 'cracks', scarf: '#157299', back: '#157299', glove: '#54483d', boot: '#7d3540', cuff: '#7d3540', gem: '#2f9bf0', hem: .66, glow: '#ffd45e', halo: 2.16 },
   { id: 'wayfarer', th: 'Wayfarer', face: 'vulpes', eye: 'blue', book: 'book', kind: 'wayfarer', glove: '#cdb78f', boot: '#cdb78f', cuff: '#b08d50', gem: '#1fae4b', hem: .66 },
-  { id: 'linen', th: 'Linen Sash', face: 'aurum', eye: 'blue', kind: 'linen', weave: 'stone', scarf: '#a3a7a9', back: '#666a6d', gem: '#8fe9ff', hem: .3 }, // one piece only, worn with anything
+  { id: 'linen', th: 'Other', face: 'aurum', eye: 'blue', kind: 'linen', weave: 'stone', scarf: '#a3a7a9', back: '#666a6d', gem: '#8fe9ff', hem: .3 }, // no set: loose pieces, worn with anything
 ];
 const BARE = { id: 'none', th: 'No armour', face: 'aurum', eye: 'blue', kind: 'bare', glove: '#83868c', boot: '#74777d', cuff: '#4b4d52', gem: '#3f7ff0', hem: .66 }; // nothing worn: the robot itself
 export const SLOTS = ['head', 'chest', 'waist', 'hand', 'foot'];
@@ -40,21 +41,23 @@ export const ITEMS = {
   demon: ['Demon Crown', 'Demon Husk', 'Demonhide Belt', "Demon's Hands", 'Demonhide Boots'],
   dragon: ["Dragon's Crown", 'Dragonskin Armor', 'Dragonskin Belt', 'Dragonskin Gloves', 'Dragonskin Boots'],
   divine: ['Divine Hood', 'Divine Robe', 'Brightsilk Sash', 'Divine Gloves', 'Divine Slippers'],
-  leather: ['Leather Hood', 'Leather Cuirass', 'Leather Collar', 'Leather Gloves', 'Leather Boots'],
+  leather: ['Leather Hood', 'Leather Cuirass', 'Leather Collar', 'Soft Leather Gloves', 'Soft Leather Boots'],
   chain: ['Full Helm', 'Chain Mail', 'Mesh Belt', 'Chain Gloves', 'Chain Boots'],
-  obsidian: ['Obsidian Hood', 'Obsidian Robe', 'Obsidian Sash', 'Obsidian Gloves', 'Obsidian Boots'],
+  obsidian: ['Obsidian Hood', 'Obsidian Robe', 'Linen Sash', 'Obsidian Gloves', 'Obsidian Boots'],
   crimson: ['Crimson Hood', 'Crimson Robe', 'Crimson Scarf', 'Crimson Gloves', 'Crimson Boots'],
   arcane: ['Arcane Hood', 'Arcane Robe', 'Arcane Scarf', 'Arcane Gloves', 'Arcane Boots'],
   ornate: ['Ornate Helm', 'Ornate Chestplate', 'Ornate Belt', 'Ornate Gauntlets', 'Ornate Greaves'],
   holy: ['Ancient Helm', 'Holy Chestplate', 'War Belt', 'Holy Gauntlets', 'Holy Greaves'],
   plate: ['Great Helm', 'Plate Mail', 'Plated Belt', 'Gauntlets', 'Greaves'],
-  ring: ['Helm', 'Ring Mail', 'Heavy Belt', 'Heavy Gloves', 'Heavy Boots'],
-  studded: ['War Cap', 'Studded Leather Armor', 'Studded Leather Belt', 'Studded Leather Gloves', 'Studded Leather Boots'],
-  hard: ['Cap', 'Hard Leather Armor', 'Hard Leather Belt', 'Hard Leather Gloves', 'Hard Leather Boots'],
+  ring: ['Helm', 'Ring Mail', 'Studded Leather Belt', 'Heavy Gloves', 'Heavy Boots'],
+  studded: ['War Cap', 'Studded Leather Armor', 'Hard Leather Belt', 'Studded Leather Gloves', 'Studded Leather Boots'],
+  hard: ['Leather Cap', 'Hard Leather Armor', 'Heavy Belt', 'Hard Leather Gloves', 'Hard Leather Boots'],
   royal: ['Crown', 'Shirt', 'Silk Sash', 'Gloves', 'Shoes'],
-  wayfarer: ['Leather Cap', 'Leather Armor', 'Leather Belt', 'Wool Gloves', 'Wool Shoes'],
-  linen: [, , 'Linen Sash'], // a piece without a set
+  wayfarer: ['Cap', 'Leather Armor', 'Leather Belt', 'Leather Gloves', 'Leather Boots'],
+  linen: [, , 'Strapped Sash', 'Wool Gloves', 'Wool Shoes'], // pieces that go with no set
 };
+// the sets go by what fits together in HyperLoot's pictures. These pieces were modelled under another set, [piece]: where its shape is
+const DRAWN = { 'studded:waist': 'hard', 'hard:waist': 'ring', 'ring:waist': 'studded', 'hard:head': 'wayfarer', 'wayfarer:head': 'hard', 'wayfarer:hand': 'leather', 'wayfarer:foot': 'leather', 'obsidian:waist': 'linen', 'linen:waist': 'obsidian', 'linen:hand': 'wayfarer', 'linen:foot': 'wayfarer' };
 export const partsOf = (id) => SLOTS.filter((k, i) => !ITEMS[id] || ITEMS[id][i]); // the slots a set has something for
 export const fullSet = (id) => Object.fromEntries(partsOf(id).map((k) => [k, id]));
 
@@ -207,7 +210,7 @@ function strap(N, held, type) {
 }
 
 export function makeHero(gear, art) {
-  const by = (k) => OUTFITS.find((q) => q.id === gear[k]) || BARE, arms = weapon(gear.weapon), C = by('chest'), D = by('head'), W = by('waist'), G = by('hand'), F = by('foot');
+  const by = (k) => OUTFITS.find((q) => q.id === (DRAWN[`${gear[k]}:${k}`] || gear[k])) || BARE, arms = weapon(gear.weapon), C = by('chest'), D = by('head'), W = by('waist'), G = by('hand'), F = by('foot');
   const slim = !!CHEST[C.kind], bulk = C.kind === 'dragon' || C.kind === 'demon'; outline = bulk ? BULK : slim ? SLIM : PROFILE;
   let o = C; slot = 'chest';
   const r = rng(11 + o.id.length * 7), root = node('HyperLoot'), body = node('Body'); root.add(body);
@@ -238,9 +241,11 @@ export function makeHero(gear, art) {
     body.add(mesh(surf(capeP, 96, 14, true), cloth(o, o.cape, r, CAPE_KIND[o.kind], 1024), 'ShoulderCape'));
     const q = []; for (let i = 0; i < 128; i++) q.push(capeP(i / 128, 0)); body.add(mesh(tube(q, .016, 256, 5, true), gold, 'CapeTrim'));
   }
+  // what is worn on the chest, without the arms: everything else is fitted over it
+  const limbs = new Set([N.shoulderL, N.shoulderR]), trunk = () => body.children.filter((q) => !limbs.has(q)), worn = (test) => { root.updateMatrixWorld(true); return trunk().flatMap((q) => within(q, test)); }, onChest = worn((q) => q.userData.slot === 'chest'), chestShape = new Shape(onChest);
   // ---- waist
   o = W; slot = 'waist';
-  if (WAIST[W.kind]) WAIST[W.kind](N, body);
+  if (WAIST[W.kind]) { WAIST[W.kind](N, body); root.updateMatrixWorld(true); letOut(body.children.filter((q) => q.isMesh && q.userData.slot === 'waist'), chestShape); }
   if (W.kind === 'stone') {
     // belt, draped sash and crossed straps
     const belt = new Paint(512, 64, '#232326'); belt.line([[0, .2], [1, .2]], 5, '#5a5b60', { up: 1 }).line([[0, .8], [1, .8]], 5, '#5a5b60', { up: 1 }).line([[0, .5], [1, .5]], 3, '#101012', { up: -1 });
@@ -249,6 +254,7 @@ export function makeHero(gear, art) {
     body.add(mesh(surf((u, v) => { const th = (u - .5) * 2 * PI, a = min(abs(th), 2 * PI - abs(th)), drop = .06 + .15 * smooth(.02, .9, a) + .06 * smooth(1.6, 3.1, a), y = lerp(.9 - drop, .925, v); return onRobe(th, y, .03 + .012 * sin(v * 15 + a * 3)); }, 84, 14, true), sash, 'Sash'));
     const strap = flat('#28282b', .8);
     for (const s of [-1, 1]) for (const back of [0, PI]) body.add(mesh(surf((u, v) => { const t = u, th = back + s * lerp(.62, -.72, t) * (back ? -1 : 1), y = lerp(1.37, .94, t) + (v - .5) * .062; return onRobe(th, y, .013 + (s > 0 ? .006 : 0)); }, 24, 2), Object.assign(strap, { side: THREE.DoubleSide }), 'Strap'));
+    if (slim) for (const [n, gap] of [['Belt', .008], ['Strap', .008], ['Sash', .022]]) letOut(worn((q) => q.name === n && q.userData.slot === 'waist'), chestShape, gap);
   }
   // cloth hanging down the back
   if (o.back) {
@@ -259,6 +265,8 @@ export function makeHero(gear, art) {
     if (o.weave === 'cracks') { const q = []; for (let i = 0; i <= 26; i++) { const a = (i / 26 - .5) * 2; q.push([-a * .36, -len + .18 + .028 * (i % 2), -.215 + .1 * a * a + .018 * sin(a * 9)]); } back.add(mesh(tube(q, .013, 78, 5), gold, 'CloakHem')); }
     if (o.kind === 'red') { const g = []; for (let i = 0; i <= 26; i++) { const a = (i / 26 - .5) * 2; back.add(mesh(new THREE.ConeGeometry(.012, .08, 4).rotateX(PI).translate(-a * .36, -len + .145, -.215 + .1 * a * a + .018 * sin(a * 9)), m, 'Fringe')); } }
   }
+
+  if (N.back && !N.tail && slim) { root.updateMatrixWorld(true); hangBehind(N.back.children.find((q) => q.name === 'Cloak'), N.back.children, onChest); }
 
   // ---- head
   o = D; slot = 'head';
@@ -289,13 +297,14 @@ export function makeHero(gear, art) {
     const sc = cloth(o, o.scarf, r, o.weave ? o.weave : o.kind === 'red' ? 'plaid' : o.kind === 'white' ? 'bright' : 'waves');
     // two rolls laid around the neck: each one bulges out of what lies under it there, the shoulder cape and the folds of the hood, and both its edges are tucked in
     const under = (th, y) => { const c = cos(th), b = smooth(-.3, 1, -c), v = (y + .13 * smooth(.2, 1, c) - 1.37 + .05 * b) / (.19 + .05 * b); let rr = .2; if (!HEAD[D.kind] && v < 1.02) { const w = clamp(v); rr = max(rr, lerp(.25 + .06 * b, .205, w ** .7) + .02 * sin(w * PI) + .008); }
-      if (C.cape && y < 1.475) { const k = clamp((1.475 - y) / .3); rr = max(rr, lerp(.165, .455, k ** .72) * lerp(1, lerp(.95, .79, k), c * c)); } else if (y < 1.4) rr = max(rr, radius(y) * lerp(1, .84, c * c)); return rr; };
+      rr = max(rr, chestShape.at(th, y) + (slim ? .006 : 0)); if (C.cape && y < 1.475) { const k = clamp((1.475 - y) / .3); rr = max(rr, lerp(.165, .455, k ** .72) * lerp(1, lerp(.95, .79, k), c * c)); } else if (y < 1.4) rr = max(rr, radius(y) * lerp(1, .84, c * c)); return rr; };
     const roll = (y0, tall, out, wave) => (u, v) => { const th = (u - .5) * 2 * PI, c = cos(th), y = y0 + v * tall - .035 * c + .008 * sin(th * 3 + wave), p = sin(v * PI), rr = under(th, y0 + tall / 2 - .035 * c) + out * p ** .7 - .035 * (1 - p) + .007 * sin(th * 5 + v * 5 + wave) * p; return [rr * sin(th), y, rr * c + .01]; };
     H.add(mesh(surf(roll(1.36, .15, .045, 0), 60, 12, true), sc, 'Scarf')); H.add(mesh(surf(roll(1.265, .15, .035, 2), 60, 12, true), sc, 'ScarfFold'));
   }
+  { const loose = worn((q) => q.userData.slot === 'waist' && !/^(Belt|Strap|Sash|Scarf|ScarfFold)$/.test(q.name) && q.parent !== N.back && q.position.y === 0); tuck(H.children.filter((q) => /^(Hood|HoodDrape|HoodLining|HoodRim|HoodNeck|LeatherCap|CapLining|CapHem)$/.test(q.name)), loose); }
   // ---- amulet and halo go with the chest piece
   o = C; slot = 'style';
-  const high = !bulk && ['leather', 'ornate', 'ring', 'hard', 'wayfarer'].includes(W.kind), am = N.amulet = node('Amulet', 0, high ? 1.31 : 1.25, high ? W.kind === 'leather' ? .29 : .32 : !bulk && ['holy', 'plate', 'studded'].includes(W.kind) ? .335 : o.cape || bulk ? .4 : slim ? .3 : .335); body.add(am);
+  const high = !bulk && ['leather', 'ornate', 'ring', 'hard', 'wayfarer'].includes(W.kind), am = N.amulet = node('Amulet', 0, high ? 1.31 : 1.25, high ? W.kind === 'leather' ? .29 : .32 : !bulk && ['holy', 'plate', 'studded'].includes(W.kind) ? .335 : o.cape || bulk ? .4 : slim ? .3 : .335); body.add(am); { const z = front(worn((q) => /^(chest|waist)$/.test(q.userData.slot)), am.position.y); if (z > .1) am.position.z = z + .03; }
   const plain = o.kind === 'bare'; if (gear.neck) am.add(neckPiece(gear.neck)); else if (!plain) { am.add(mesh(new THREE.OctahedronGeometry(.045, 0).scale(.85, 1.25, .8), flat(o.gem, .12, .1, { emissive: o.gem, emissiveIntensity: .55, flatShading: true }), 'Gem'));
   for (const q of [[.3, .5, .4], [1.2, .2, -.6], [-.5, 1.1, .2]]) am.add(mesh(new THREE.TorusGeometry(.056, .0075, 6, 22).rotateX(q[0]).rotateY(q[1]).rotateZ(q[2]), gold, 'AmuletWire')); }
 
@@ -313,7 +322,7 @@ export function makeHero(gear, art) {
     const L = s < 0 ? 'R' : 'L', sh = N['shoulder' + L], el = N['elbow' + L], ha = N['hand' + L];
     slot = 'chest';
     if (!armour) {
-    sh.add(mesh(surf((u, v) => { const th = (u - .5) * 2 * PI, y = lerp(-.3, .07, v), rr = v > .72 ? .138 * sqrt(max(0, 1 - ((v - .72) / .28) ** 2)) : lerp(.128, .138, v) + .007 * sin(v * 26 + th); return [rr * sin(th), y, rr * cos(th)]; }, 26, 18, true), sleeveMat, 'Sleeve'));
+    sh.add(mesh(surf((u, v) => { const th = (u - .5) * 2 * PI, k = o.cape ? .42 : .72, y = lerp(-.3, o.cape ? .045 : .07, v), rr = v > k ? .138 * sqrt(max(0, 1 - ((v - k) / (1 - k)) ** 2)) : lerp(.128, .138, v / k * .72) + .007 * sin(v * 26 + th) * (o.cape ? min(1, (k - v) * 6) : 1); return [rr * sin(th), y, rr * cos(th)]; }, 26, 18, true), sleeveMat, 'Sleeve'));
     const bell = (k, e) => (u, v) => { const th = (u - .5) * 2 * PI, t = 1 - v, rr = (lerp(.13, .165, t ** 1.4) + .008 * sin(th * 5) * t) * k; return [rr * sin(th), lerp(.05, -.215, t) + e - .05 * t * max(0, -cos(th)), rr * cos(th) * (1 + .5 * t * max(0, -cos(th))) - .015 * t]; };
     el.add(mesh(surf(bell(1, 0), 32, 12, true), sleeveMat, 'BellSleeve'), mesh(surf((u, v) => bell(.93, .004)(1 - u, v), 32, 8, true), inMat, 'SleeveLining'));
     const q = []; for (let i = 0; i < 36; i++) q.push(bell(1, 0)(i / 36, 0)); el.add(mesh(tube(q, o.trim ? .016 : .011, 72, 5, true), o.trim ? gold : flat('#6b6c70', .9), 'SleeveTrim'));
@@ -356,10 +365,9 @@ export function makeHero(gear, art) {
   const held = N.weapon = node('Weapon'), tool = N.tool = node('Pickaxe'); const grip = N.grip = node('Grip'); if (arms?.type === 'wand') grip.rotation.y = -PI / 2; const cutter = N.cutter = node('Sickle'); mount.add(grip, tool, cutter); grip.add(held); pickaxe(tool); sickle(cutter); tool.visible = cutter.visible = false;
   const sheath = N.sheath = node('Sheath', 0, 1.09, -.4); body.add(sheath);
   arm(gear.weapon, held, bi, art); if (arms && arms.type !== 'book') { N.hold = holdOf(arms.id); strap(N, held, arms.type); N.reach = reachFor(N, held, arms.type); }
-  if (SLOTS.every((k) => gear[k] === gear.head)) { slot = 'set'; crown(gear.head, N); } // all five of one kind
   const glow = arms?.glow || o.glow || '#8fe9ff';
   root.userData = { N, glow, hold: arms?.type || '', arm: arms?.id || '', stride: o.hem < .25 ? .6 : 1, ringY: D.kind === 'dragon' ? 2.06 : D.kind === 'demon' ? 2.12 : D.halo || 2 }; // long robes take shorter steps
-  return root;
+  return soften(root, { chest: C.kind, foot: F.kind, head: D.kind, hem: CHEST[C.kind] ? 0 : C.hem, onRobe, bulk });
 }
 
 // ph: stride phase, w: 0..1 walking, c: 0..1 progress of a cast (0 = none), t: seconds. How the joints follow and where the feet stand is in moves.js
@@ -371,7 +379,7 @@ export function poseHero(root, t, ph, w, c = 0) {
   N.hipL.rotation.set(-(S * .64 + .1) * g - .3 * low - .16 * max(0, -lean), 0, -u.sway / .62 + .03); N.hipR.rotation.set((S * .64 - .1) * g + .12 * low - .16 * max(0, lean), 0, -u.sway / .62 - .03);
   N.kneeL.rotation.x = g * (.14 + 1.05 * max(0, cos(ph + .4)) ** 1.4) + .5 * low + .3 * max(0, -lean); N.kneeR.rotation.x = g * (.14 + 1.05 * max(0, -cos(ph + .4)) ** 1.4) + .5 * low + .3 * max(0, lean);
   N.body.rotation.set(.1 * w + .012 * br * idle - .08 * k + (cutting ? .3 * k : 0), S * .17 * w, K * .045 * w - .035 * lean);
-  N.robe.rotation.set(.04 * w, -S * .07 * w, S * .05 * w); const pinned = N.hold && !N.tail && u.s >= .5 ? .15 : 1; if (N.back) N.back.rotation.set(.02 + (.26 * w + .05 * sin(ph * 2) * w) * pinned + br * .02 * pinned, 0, S * .05 * w); if (N.tail) N.back.rotation.y = sin(t * 1.3) * .13 - S * .16 * w;
+  N.robe.rotation.set(.04 * w, -S * .07 * w, S * .05 * w); const pinned = N.hold && !N.tail && u.s >= .5 ? .15 : 1; if (N.back) N.back.rotation.set(.02 + (.08 * w + .02 * sin(ph * 2) * w) * pinned + br * .02 * pinned, 0, S * .05 * w); if (N.tail) N.back.rotation.set(0, 0, 0);
   N.head.rotation.set(-.07 * w + br * .015 - .1 * k + (cutting ? -.1 * k : 0), -S * .15 * w + look, sin(t * .8) * .02 + .03 * lean - K * .03 * w);
   const cut = cutting, hold = cut ? 'cut' : u.s >= .5 && u.hold !== 'book' ? '' : u.hold; // cut: with the sickle. The weapon on his back leaves the hand free
   if (hold === 'book') { N.shoulderR.rotation.set(-.12 + br * .02 + S2 * -.12 * w - 1.15 * k, 0, -.78 - .2 * k); N.elbowR.rotation.set(-1.18 + br * .03 + .55 * k, 0, 0); N.handR.rotation.set(-.25, 0, 0); }
@@ -385,7 +393,6 @@ export function poseHero(root, t, ph, w, c = 0) {
   N.book.position.set(lerp(-.6, -cos(a) * 1.0, k), 1.66 + sin(t * 1.7) * .035 - .5 * k, lerp(.36, sin(a) * 1.0, k));
   N.book.rotation.set(sin(t * 1.1) * .06, sin(t * .7) * .18 + a, sin(t * 1.3) * .05);
   N.ring.position.set(0, u.ringY + sin(t * 1.5 + 1) * .02, 0); N.ring.rotation.set(.16, t * .5, .1);
-  if (N.glow) N.glow(t); if (N.wings) { const f = .07 * sin(t * 1.15) + .1 * w * sin(ph * 2) - .1 * w + .5 * k; N.wings.visible = true; N.wingL.rotation.set(0, -f, f * .3); N.wingR.rotation.set(0, f, -f * .3); } // the wings breathe, and open with every stroke
   style(root, t, ph, c > 0 ? 0 : w); stand(root);
 }
 
@@ -393,7 +400,7 @@ export function poseHero(root, t, ph, w, c = 0) {
 export function poseFight(root, move, c, t, turns = 1, guard = 0, v = 0) { const u = root.userData; fight(root, move, c, t, turns, guard, v); settle(root, t, true); carry(root, u.kind, u.kindK, t); }
 
 // what the body does besides walking, laid over poseHero. kind: fish, garden, sit or sleep; k: 0..1 how far into it; p: the movement of the moment
-export function poseAct(root, kind, k, t, p = 0) { const u = root.userData; u.kind = kind; u.kindK = k; act(root, kind, k, t, p); if (!u.deep) { u.busy = kind === 'dig' && k > .3; if (kind !== 'dig') u.grip = undefined; settle(root, t, u.busy); carry(root, kind, k, t); if (u.busy) upright(u.N); } const N = root.userData.N, rest = k > .3 && (kind === 'sleep' || kind === 'sit'); if (N.aura) N.aura.visible = !rest; if (N.wings) { N.wings.visible = !(rest && kind === 'sleep'); if (rest) { N.wingL.rotation.set(0, .9 * k, 0); N.wingR.rotation.set(0, -.9 * k, 0); } } }
+export function poseAct(root, kind, k, t, p = 0) { const u = root.userData; u.kind = kind; u.kindK = k; act(root, kind, k, t, p); if (!u.deep) { u.busy = kind === 'dig' && k > .3; if (kind !== 'dig') u.grip = undefined; settle(root, t, u.busy); carry(root, kind, k, t); if (u.busy) upright(u.N); } }
 // The weapon goes from the hand to the back and from there to the hand again: s 0 in the hand, 1 on the back, half way the hand is at the back
 const QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), PA = new THREE.Vector3(), PB = new THREE.Vector3(), MA = new THREE.Matrix4(), SA = new THREE.Vector3();
 function carry(root, kind, k, t) {
