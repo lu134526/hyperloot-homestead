@@ -10,7 +10,7 @@ export function makeParticles() {
   const g = new THREE.Group();
   const s = smoke(); g.userData.smoke = s;
   const fall = petals(), src = fall.geometry.attributes.iSrc, src0 = src.array.slice();
-  g.userData.cherry = (o) => { for (let i = 0; i < PINK * 3; i += 3) { src.array[i] = o ? src0[i] - CHERRY.x + o.x : 999; src.array[i + 2] = src0[i + 2] - CHERRY.z + (o ? o.z : 0); } src.needsUpdate = true; }; // where the tree stands, null: put away
+  g.userData.cherry = (o) => { for (let i = 0; i < PINK * 3; i += 3) { src.array[i] = src0[i] + (o ? o.x - CHERRY.x : 0); src.array[i + 1] = src0[i + 1] - (o ? 2.3 : 0); src.array[i + 2] = src0[i + 2] + (o ? o.z - CHERRY.z : 0); } src.needsUpdate = true; }; // from a cherry in the garden, null: from the one on the hill
   g.add(dust(), fireflies(), fall, s, splash([S + 0.36, POOL_Y + 0.05, 2.5]), stars());
   return g;
 }
@@ -30,8 +30,8 @@ const PINK = 78; // so many of the petals are the cherry's
 function petals() {
   const n = 110, r = rng(6), src = [], col = [];
   for (let i = 0; i < n; i++) {
-    const pink = i < PINK, c = pink ? CHERRY : OAK, a = r() * 6.28, q = Math.sqrt(r()) * (pink ? 1.1 : 1.7);
-    src.push(c.x + Math.cos(a) * q, (pink ? 2.5 : 3.9) + (r() - 0.5) * 0.9, c.z + Math.sin(a) * q);
+    const pink = i < PINK, c = pink ? CHERRY : OAK, a = r() * 6.28, q = Math.sqrt(r()) * (pink ? 1.6 : 1.7);
+    src.push(c.x + Math.cos(a) * q, (pink ? 5.1 : 3.9) + (r() - 0.5) * 0.9, c.z + Math.sin(a) * q);
     const k = new THREE.Color(pink ? ['#ffd6e2', '#fba9c4', '#f58bb0'][i % 3] : ['#c8e06a', '#8cc250', '#f0c65a'][i % 3]);
     col.push(k.r, k.g, k.b);
   }

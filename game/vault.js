@@ -2,6 +2,7 @@
 // so a file from a stranger can change numbers in the game, but never run anything.
 import { WEAPONS } from './weapons.js';
 import { ITEMS, SLOTS } from './hero.js';
+import { JEWELS } from './jewels.js';
 
 const GAME = 'HyperLoot Homestead', HEAD = 'HL1.', LIMIT = 200000, JOBS = /^(all|off|(mow|fish|garden|eggs|dig|honey)(,(mow|fish|garden|eggs|dig|honey)){0,5})$/;
 const KINDS = ['grass', 'fish', 'veg', 'eggs', 'eth', 'comb'], obj = (o) => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
@@ -13,7 +14,7 @@ export function clean(raw) { // a save with nothing in it that should not be the
   for (const k of ['coins', 'potions', ...KINDS]) out[k] = count(s[k]);
   { const f = obj(s.meals); out.meals = { fish: count(f.fish, 99), eggs: count(f.eggs, 99), veg: count(f.veg, 99) }; }
   out.made = table(s.made, 1); out.tools = table(s.tools, 10); out.up = table(s.up, 10); out.book = table(s.book); out.own = table(s.own, 20); out.look = table(s.look, 9);
-  const dressed = (g) => Object.fromEntries([...SLOTS, 'weapon'].map((k) => [k, (k === 'weapon' ? WEAPONS.some((w) => w.id === g[k]) : Object.hasOwn(ITEMS, g[k] || '')) ? g[k] : ''])), pair = (l) => (Array.isArray(l) ? l : []).filter((a, i, all) => WEAPONS.some((w) => w.id === a) && all.indexOf(a) === i).slice(0, 2);
+  const dressed = (g) => Object.fromEntries([...SLOTS, 'neck', 'ring', 'weapon'].map((k) => [k, (k === 'weapon' ? WEAPONS.some((w) => w.id === g[k]) : Object.hasOwn(JEWELS[k] || ITEMS, g[k] || '') && (JEWELS[k] || ITEMS[g[k]][SLOTS.indexOf(k)])) ? g[k] : ''])), pair = (l) => (Array.isArray(l) ? l : []).filter((a, i, all) => WEAPONS.some((w) => w.id === a) && all.indexOf(a) === i).slice(0, 2);
   out.gear = dressed(gear); out.tour = count(s.tour ?? 9, 9); out.pin = /^[a-z]{1,24}$/.test(s.pin) ? s.pin : ''; out.locks = Object.fromEntries(KINDS.filter((k) => obj(s.locks)[k]).map((k) => [k, 1])); out.fit = s.fit === 1 ? 1 : 0; out.fits = [0, 1].map((i) => { const f = obj(Array.isArray(s.fits) ? s.fits[i] : null); return f.gear ? { gear: dressed(obj(f.gear)), arms: pair(f.arms) } : null; });
   out.put = (Array.isArray(s.put) ? s.put : []).filter((p) => Array.isArray(p) && /^[a-z]{1,24}$/.test(p[0]) && p.slice(1, 4).length === 3 && p.slice(1, 4).every(Number.isFinite)).slice(0, 80).map(([id, x, z, a]) => [id, part(x, -6, 6), part(z, -6, 6), part(a, -20, 20)]);
   out.pal = { love: count(pal.love, 20), tame: pal.tame === true, stole: count(pal.stole) }; out.crew = { food: part(crew.food, 0, 7200), dug: part(crew.dug, 0, 1e7), made: count(crew.made), jobs: JOBS.test(crew.jobs) ? crew.jobs : 'all' };
@@ -41,6 +42,6 @@ export async function read(text) { // a file or a code: { save, made }. Throws a
   const d = new Date(o.made); return { save: clean(o.save), made: Number.isNaN(+d) ? null : d };
 }
 export function summary(s) { // what is in it, in a few words
-  const n = (v) => (v || 0).toLocaleString('en-US'), made = Object.keys(s.made || {}), some = (k, one, many = one + 's') => `${n(k)} ${k === 1 ? one : many}`, armour = made.filter((k) => !k.startsWith('w:')).length, ups = Object.values(s.tools || {}).reduce((n, l) => n + Math.max(0, l - 1), 0);
+  const n = (v) => (v || 0).toLocaleString('en-US'), made = Object.keys(s.made || {}), some = (k, one, many = one + 's') => `${n(k)} ${k === 1 ? one : many}`, armour = made.filter((k) => !k.startsWith('w:') && !/:(neck|ring)$/.test(k)).length, ups = Object.values(s.tools || {}).reduce((n, l) => n + Math.max(0, l - 1), 0);
   return [`${n(s.coins)} coins`, `${n(s.grass)} grass`, `${n(s.fish)} fish`, `${n(s.veg)} veg`, `${n(s.eggs)} eggs`, `${n(s.eth)} Etherite`, some(armour, 'armour piece'), some(ups, 'gear upgrade'), ...(s.deep?.best ? [`dungeon floor ${n(s.deep.best)}`] : []), some((s.put || []).length, 'decoration') + ' in the garden'].join(', ');
 }

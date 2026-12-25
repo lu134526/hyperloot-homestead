@@ -6,6 +6,8 @@ import { HOUSE, E, height, pathD, pathX, clamp, lerp } from './layout.js';
 import { FISHING, TENDING, SWING, luck, koi } from './chores.js';
 import { buildCherry } from './garden.js';
 import { TREATS } from './feast.js';
+import { buildPortal } from './portal.js';
+import { rabbit } from './pets.js';
 import { BOSSES, SPECIAL, makeMonster } from './monsters.js';
 import { cat, catLife, butterfly, turn, Builder as Pet } from './critters.js';
 
@@ -28,7 +30,7 @@ const PLANT = (id, name, a, b, fly) => ({ id, name, tab: 'Garden', pts: 5, max: 
 } });
 export const DECOR = [
   PLANT('roses', 'Rose Planter', '#ff8ab8', '#ffd6e4', 0), PLANT('bells', 'Bluebell Planter', '#6f9cf4', '#c4d8ff', 1), PLANT('suns', 'Sunny Planter', '#ffc83c', '#fff0a0', 2),
-  { id: 'sakura', name: 'Cherry Tree', tab: 'Garden', pts: 0, max: 1, cost: {}, note: 'Move it, or put it away for more room', solid: [[0, 0, 0.2]], build(q, g) { g.add(buildCherry(q)); } },
+  { id: 'sakura', name: 'Cherry Tree', tab: 'Garden', pts: 0, max: 1, cost: {}, note: 'A second one for the garden, if you like', solid: [[0, 0, 0.2]], build(q, g) { g.add(buildCherry(q)); } },
   { id: 'birdhouse', name: 'Bird House', tab: 'Garden', pts: 8, max: 1, cost: { grass: 120, veg: 30 }, note: 'Birds come to visit', solid: [[0, 0, 0.1]], perch: [0, 1.27, 0.27], build(q) {
     q.limb('wood', '#8a5a40', [0, -0.05, 0], [0, 1.1, 0], 0.05, 0.04, { seg: 6 }); q.box('wood', '#6fb0b8', [0.34, 0.34, 0.3], [0, 1.28, 0]); q.box('flat', '#2a1d27', [0.11, 0.11, 0.02], [0, 1.33, 0.155]); q.box('wood', '#c4804e', [0.05, 0.03, 0.2], [0, 1.2, 0.22]);
     for (const s of [-1, 1]) q.box('flat', '#e0705a', [0.3, 0.05, 0.42], [s * 0.1, 1.52, 0], { r: [0, 0, -s * 0.72] });
@@ -45,10 +47,15 @@ export const DECOR = [
     q.box('flat', '#33202a', [0.26, 0.045, 0.02], [0, 0.215, 0.212]); q.box('wood', '#c4804e', [0.36, 0.03, 0.14], [0, 0.175, 0.27]); for (const y of [0.54, 0.71]) q.box('flat', '#8a5420', [0.14, 0.03, 0.02], [0, y, 0.207]);
     for (const [x, y, z] of [[-0.09, 0.21, 0.29], [0.12, 0.36, 0.235], [0.17, 0.87, 0.1]]) { q.ball('flat', '#ffb81e', 0.036, [x, y, z], { s: [1.3, 0.9, 0.9] }); q.ball('flat', '#33222c', 0.022, [x + 0.045, y, z]); q.ball('flat', '#eef8ff', 0.026, [x - 0.005, y + 0.036, z], { s: [0.8, 0.4, 1.3] }); }
   } },
-  { id: 'fire', name: 'Campfire', tab: 'Relax', pts: 10, max: 1, cost: { grass: 100, fish: 5 }, note: 'Sit by the fire and cook your meals', solid: [[0, 0, 0.34], [-0.2, 0.78, 0.13], [0.2, 0.78, 0.13]], use: [0, 1.2], seat: [0, 0.26, 0.76, PI], rest: 1.2, glow: [0.5, '#ff8a3c', 4.5], build(q, g) {
+  { id: 'fire', name: 'Campfire', tab: 'Relax', pts: 10, max: 1, cost: { grass: 100, fish: 5 }, note: 'Sit by the fire and cook your meals', solid: [[0, 0, 0.36], [0, 0.86, 0.17], [-0.79, 0.34, 0.17], [0.79, 0.34, 0.17]], use: [0, 1.34], seat: [0, 0.33, 0.84, PI], more: [[-0.79, 0.34, -1.26, 0.53], [0.79, 0.34, 1.26, 0.53]], rest: 1.2, glow: [0.5, '#ff8a3c', 4.5], build(q, g) {
     for (let i = 0; i < 9; i++) q.rock('stone', i % 2 ? '#8f879c' : '#a79fae', 0.09, [Math.cos(i * 0.698) * 0.31, 0.04, Math.sin(i * 0.698) * 0.31], { r: [i, i * 2, 0] });
     for (let i = 0; i < 4; i++) q.limb('bark', '#6a4636', [Math.cos(i * 1.57) * 0.2, 0.03, Math.sin(i * 1.57) * 0.2], [0, 0.22, 0], 0.045, 0.035, { seg: 5 });
-    q.cyl('bark', '#96694c', 0.13, 0.13, 0.78, [0, 0.13, 0.78], { r: [0, 0, PI / 2], seg: 8 }); for (const s of [-1, 1]) q.cyl('flat', '#ecc792', 0.1, 0.1, 0.02, [s * 0.395, 0.13, 0.78], { r: [0, 0, PI / 2], seg: 8 });
+    // three stools cut from a trunk, each with a cushion, and flat stones to put the feet on
+    [[0, 0.86, '#c8433f', '#f0c25a'], [-0.79, 0.34, '#4a63b0', '#dfe5ff'], [0.79, 0.34, '#7d5fc0', '#f3d9ff']].forEach(([x, z, c, c2], i) => {
+      q.cyl('bark', '#8a5f45', 0.165, 0.19, 0.24, [x, 0.11, z], { seg: 10 }); q.cyl('flat', '#ecc792', 0.155, 0.155, 0.015, [x, 0.235, z], { seg: 12 }); for (let k = 0; k < 4; k++) { const a = k * 1.57 + i + 0.4; q.limb('bark', '#7a5240', [x + Math.cos(a) * 0.13, 0.09, z + Math.sin(a) * 0.13], [x + Math.cos(a) * 0.24, 0.0, z + Math.sin(a) * 0.24], 0.05, 0.02, { seg: 5 }); }
+      q.ball('flat', c, 0.16, [x, 0.27, z], { s: [1.04, 0.32, 1.04] }); q.cyl('flat', c2, 0.166, 0.166, 0.018, [x, 0.268, z], { seg: 14 }); q.ball('flat', c2, 0.026, [x, 0.322, z], { s: [1, 0.5, 1] });
+      const k = 0.52 / Math.hypot(x, z); q.rock('stone', i % 2 ? '#a79fae' : '#b8b0b8', 0.12, [x * k, 0.02, z * k], { s: [1.25, 0.22, 1], r: [0, i * 1.3, 0] });
+    });
     const f = new Builder(); for (const [x, z, h, c, k] of [[0, 0, 0.5, '#ff7a28', 1.9], [0.09, 0.06, 0.34, '#ff9a30', 1.9], [-0.09, 0.03, 0.36, '#ff9a30', 1.9], [0, -0.08, 0.28, '#ffe07a', 2.2]]) f.add(new THREE.ConeGeometry(0.1, h, 6), 'glow', glowColor(c, k), { p: [x, 0.1 + h / 2, z] }); g.userData.flame = f.build('flame'); g.add(g.userData.flame);
   } },
   { id: 'tea', name: 'Tea Table', tab: 'Relax', pts: 12, max: 1, cost: { grass: 200, veg: 80, eggs: 15 }, note: 'A dry seat, even in the rain', solid: [[0, 0, 0.3], [0, 0.62, 0.16]], use: [0, 1.06], seat: [0, 0.31, 0.6, PI], rest: 1.25, build(q) {
@@ -112,6 +119,20 @@ export const DECOR = [
     q.cyl('stone', '#a79fae', 0.44, 0.46, 0.16, [0, 0.07, 0], { seg: 12 }); q.cyl('stone', '#c8c0c8', 0.47, 0.47, 0.05, [0, 0.17, 0], { seg: 12 }); q.cyl('flat', '#5fd0dc', 0.39, 0.39, 0.03, [0, 0.19, 0], { seg: 12 }); q.cyl('stone', '#b8b0b8', 0.08, 0.12, 0.4, [0, 0.36, 0], { seg: 8 }); q.cyl('stone', '#c8c0c8', 0.25, 0.1, 0.1, [0, 0.58, 0], { seg: 10 }); q.cyl('flat', '#7fe4ee', 0.21, 0.21, 0.02, [0, 0.632, 0], { seg: 10 });
     for (let i = 0; i < 6; i++) { const a = i * PI / 3; q.limb('flat', '#aef2f8', [Math.cos(a) * 0.23, 0.61, Math.sin(a) * 0.23], [Math.cos(a) * 0.31, 0.2, Math.sin(a) * 0.31], 0.014, 0.022, { seg: 4 }); } q.limb('stone', '#b8b0b8', [0, 0.62, 0], [0, 0.78, 0], 0.035, 0.03, { seg: 6 });
     for (const t of [0, PI / 2]) q.add(new THREE.OctahedronGeometry(0.17), 'glow', glowColor('#ffe07a', 2), { p: [0, 0.98, 0], s: [0.55, 1.3, 0.4], r: [0, 0, t] }); for (const t of [PI / 4, -PI / 4]) q.add(new THREE.OctahedronGeometry(0.1), 'glow', glowColor('#fff3c0', 1.8), { p: [0, 0.98, 0], s: [0.5, 1.3, 0.4], r: [0, 0, t] });
+  } },
+  // feats: a gift for so many achievements
+  { id: 'trophy', name: 'Golden Trophy', tab: 'Collection', pts: 8, max: 1, cost: {}, feats: 3, note: 'For a good start', solid: [[0, 0, 0.24]], build(q) {
+    const c = '#ffc84a', l = '#ffe29a'; q.box('stone', '#8f879c', [0.42, 0.12, 0.42], [0, 0.05, 0]); q.box('stone', '#a79fae', [0.32, 0.2, 0.32], [0, 0.2, 0]); q.box('flat', c, [0.18, 0.09, 0.02], [0, 0.2, 0.165]); q.cyl('flat', c, 0.09, 0.13, 0.06, [0, 0.33, 0], { seg: 14 }); q.cyl('flat', c, 0.035, 0.05, 0.14, [0, 0.42, 0], { seg: 10 });
+    q.cyl('flat', c, 0.2, 0.08, 0.26, [0, 0.6, 0], { seg: 16 }); q.cyl('flat', l, 0.215, 0.215, 0.04, [0, 0.74, 0], { seg: 16 }); q.cyl('flat', '#b87a1c', 0.17, 0.17, 0.045, [0, 0.742, 0], { seg: 14 }); for (const s of [-1, 1]) q.add(new THREE.TorusGeometry(0.085, 0.02, 7, 16), 'flat', c, { p: [s * 0.2, 0.62, 0] }); q.add(new THREE.OctahedronGeometry(0.075), 'flat', '#fff3c0', { p: [0, 0.6, 0.15], s: [1, 1.2, 0.5] });
+  } },
+  { id: 'hopstone', name: 'Nibbles Statue', tab: 'Collection', pts: 12, max: 1, cost: {}, feats: 7, note: 'He is very proud of it', solid: [[0, 0, 0.27]], build(q, g) {
+    q.cyl('stone', '#8f879c', 0.3, 0.27, 0.12, [0, 0.05, 0], { seg: 12 }); q.cyl('stone', '#a79fae', 0.25, 0.24, 0.16, [0, 0.19, 0], { seg: 12 }); q.cyl('flat', '#ffcf5a', 0.27, 0.27, 0.04, [0, 0.285, 0], { seg: 14 }); q.box('flat', '#ffcf5a', [0.18, 0.07, 0.02], [0, 0.19, 0.235]); for (const [a, c] of [[0.7, '#f58a3c'], [-0.7, '#f58a3c']]) q.add(new THREE.ConeGeometry(0.035, 0.2, 8), 'flat', c, { p: [Math.sin(a) * 0.3, 0.06, Math.cos(a) * 0.3], r: [PI / 2, 0, a] });
+    const m = rabbit(); m.userData.loot.visible = false; m.scale.setScalar(0.85); m.position.y = 0.3; m.userData.ears.forEach((e, i) => { e.rotation.set(-0.25, 0, i ? -0.12 : 0.12); }); m.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(m);
+  } },
+  { id: 'minigate', name: 'Little Warp', tab: 'Collection', pts: 20, max: 1, cost: {}, feats: 11, note: 'Leads nowhere. Looks great', solid: [[-0.32, 0, 0.14], [0, 0, 0.14], [0.32, 0, 0.14]], glow: [0.7, '#a86bf0', 4], build(q, g) {
+    q.box('stone', '#7d7694', [1.05, 0.1, 0.42], [0, 0.04, 0]); for (const s of [-1, 1]) { q.box('stone', '#a49dba', [0.15, 0.62, 0.18], [s * 0.4, 0.39, 0]); q.box('stone', '#8d86a2', [0.2, 0.09, 0.24], [s * 0.4, 0.13, 0]); for (const y of [0.3, 0.42, 0.54]) q.box('glow', glowColor('#b978ff', 1.5), [0.02, 0.06, 0.02], [s * 0.4, y, 0.092]); }
+    for (let i = 0; i < 7; i++) { const p = (k) => [-Math.cos(k * PI / 7) * 0.4, 0.7 + Math.sin(k * PI / 7) * 0.4, 0]; q.limb('stone', i % 2 ? '#a49dba' : '#8d86a2', p(i), p(i + 1), 0.085, 0.085, { seg: 6 }); } q.add(new THREE.OctahedronGeometry(0.06), 'glow', glowColor('#8feaff', 1.6), { p: [0, 1.12, 0.09], s: [0.9, 1.3, 0.5] });
+    const w = buildPortal(0, 0, 0, false); w.rotation.y = PI / 2; w.scale.setScalar(0.64); w.position.set(0, 0.09, 0.02); g.add(w); const v = buildPortal(0, 0, 0, false); v.rotation.y = -PI / 2; v.scale.setScalar(0.64); v.position.set(0, 0.09, -0.02); g.add(v);
   } },
   { id: 'tank', name: 'Koi Tank', tab: 'House', pts: 14, max: 1, inside: true, cost: { fish: 80 }, note: 'Shows the koi you have found', solid: [[0, -0.2, 0.2], [0, 0.2, 0.2]], build(q, g) {
     q.box('wood', '#7d4d34', [0.36, 0.42, 0.84], [0, 0.21, 0]); for (const z of [-0.2, 0.2]) q.box('wood', '#9c6644', [0.02, 0.3, 0.34], [0.185, 0.21, z]); q.box('flat', '#c2ab7c', [0.32, 0.05, 0.8], [0, 0.45, 0]); q.box('flat', '#2486a2', [0.02, 0.4, 0.8], [-0.16, 0.66, 0]);

@@ -103,17 +103,9 @@ export function buildGarden(leaves, sprites, crops) {
     const x = gate + s * 0.62;
     b.box('wood', '#e8d8c4', [0.16, 1.0, 0.16], [x, 0.46, E], { turn: true });
     b.box('flat', '#c4553f', [0.23, 0.08, 0.23], [x, 0.99, E]);
-    b.limb('wood', '#e8d8c4', [x, 0.95, E], [x, 1.75, E], 0.05, 0.05, { seg: 5 });
+    b.ball('flat', '#d8685a', 0.075, [x, 1.07, E], { detail: 2 });
   }
-  // rose arch over the gate
-  const arch = (t) => [gate + Math.cos(t) * 0.62, 1.7 + Math.sin(t) * 0.42, E];
-  for (let i = 0; i < 8; i++) b.limb('wood', '#e8d8c4', arch((i / 8) * PI), arch(((i + 1) / 8) * PI), 0.05, 0.05, { seg: 5 });
-  for (let i = 0; i < 130; i++) {
-    const t = r(), q = r() < 0.6 ? arch(t * PI) : [gate + (r() > 0.5 ? 0.62 : -0.62), 0.5 + t * 1.25, E];
-    const v = new THREE.Vector3(q[0] + (r() - 0.5) * 0.22, q[1] + (r() - 0.5) * 0.2, q[2] + (r() - 0.5) * 0.26);
-    const n = new THREE.Vector3(q[0] - gate, q[1] - 1.2, (v.z - E) * 5).normalize(), rose = i % 5 === 0;
-    leaves.add(v, n, { ramp: rose ? RAMP.cherry : RAMP.bush, size: rose ? 0.24 : 0.34, sway: 0.4, delay: 2.2 + q[1] * 0.3 });
-  }
+  // (no arch over the gate: it stood in the middle of the picture and hid what is behind it)
 
   // stepping stones
   for (let z = 0.25; z < S - 0.1; z += 0.44) {

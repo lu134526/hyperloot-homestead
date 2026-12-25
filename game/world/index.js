@@ -13,6 +13,7 @@ import { makeSky } from './sky.js';
 import { withStairs, wayAt, wayY, sideHit } from './stairs.js';
 import { makeBunny } from './bunny.js';
 import { makeCat } from './cat.js';
+import { makeBuddies } from './buddies.js';
 import { makeGuest } from './guest.js';
 import { makeDecor } from './decor.js';
 import { makeFeast } from './feast.js';
@@ -40,7 +41,7 @@ const boxes = [
   ...BEDS.map((b) => [b.x, b.z, b.w / 2, b.d / 2]), [-0.52, 4.2, 0.1, 0.55], [0.38, -4.95, 0.6, 0.2], [1.9, 0.42, 0.45, 0.1],
 ];
 const rounds = [
-  [hx + 1.2, hz + 0.85, 0.36], [hx + 2.83, hz + 1.53, 0.21], [hx - 1.72, FRONT + 0.4, 0.2], [hx + 0.95, FRONT + 0.32, 0.16], [hx + 1.45, FRONT + 0.26, 0.12], [hx + 2.0, FRONT + 0.12, 0.2], // barrel, chair, pots, the end of the hill
+  [hx + 1.2, hz + 0.85, 0.36], [hx + 3.0, hz + 0.7, 0.21], [hx - 1.72, FRONT + 0.4, 0.2], [hx + 0.95, FRONT + 0.32, 0.16], [hx + 1.45, FRONT + 0.26, 0.12], [hx + 2.0, FRONT + 0.12, 0.2], // barrel, chair, pots, the end of the hill
   [OAK.x, OAK.z, 0.42], [OAK.x - 0.6, OAK.z + 1.42, 0.3], [0.75, 1.75, 0.05], [1.25, E - 0.3, 0.15], [1.35, -2, 0.25], [4.95, -0.75, 0.32], [5.25, -0.3, 0.2], [1.1, -3.75, 0.22], [-1.7, 3.05, 0.1],
   [S - 0.28, 3.18, 0.3], [S - 0.3, 1.82, 0.3], [0.95, 1.35, 0.2],
   ...[[-4.75, 0.02, 0.24], [4.5, 0.75, 0.36], [4.45, 4.35, 0.42], [3.75, 4.5, 0.32], [4.35, -4.4, 0.46], [1.7, -4.4, 0.5], [2.5, -4.55, 0.38], [-0.75, -4.4, 0.42], [-4.35, 2.15, 0.3], [4.6, -1.55, 0.36]].map(([x, z, s]) => [spread(x), spread(z), s * 0.75]),
@@ -69,7 +70,7 @@ export { wayAt, sideHit };
 // places worth a visit: [x, z, direction to face]
 export const PLACES = [
   [hx - 0.35, hz + 0.25, 0], [hx - 0.1, hz - 0.95, Math.PI], [hx + 1.1, hz - 0.65, Math.PI / 2], [hx - 1.0, hz + 0.3, -Math.PI / 2], // rug, books, fire, bed
-  [4.7, 2.5, Math.PI / 2], [1.1, 0.95, 0.8], [-2.2, 3.1, -0.4], [pathX(4.6), 4.6, 0], [OAK.x - 1.0, OAK.z + 0.4, 2], [3.6, 0.4, 0.3], [-3.2, 2.4, -2.6], [1.7, -0.75, 0.6], [4.4, 4.0, -2.2], [1.6, -1.2, 1.2], [3.9, -1.2, -0.6], [-4.4, 3.0, 0.6],
+  [4.7, 2.5, Math.PI / 2], [1.1, 0.95, 0.8], [-2.2, 3.1, -0.4], [pathX(4.6), 4.6, 0], [OAK.x - 1.0, OAK.z + 0.4, 2], [3.6, 0.4, 0.3], [-3.2, 2.4, -2.6], [1.7, -0.75, 0.6], [4.4, 4.0, -2.2], [2.0, -1.0, 1.2], [3.9, -1.2, -0.6], [-4.4, 3.0, 0.6],
 ];
 
 export function createWorld(art) {
@@ -85,16 +86,19 @@ export function createWorld(art) {
   root.add(cube, home.house, oak, garden, water, critters, pond, cover, lawn, leaves.build(), flowers, beds, air, sky.group, ore.group);
   const animate = makeCritters(critters, { route, free, floorAt, indoors, nest: (x, z) => flatten(x, z, 0.34) });
   const bunny = makeBunny({ parent: critters, route, free, floorAt, indoors, chores });
-  const tom = makeCat({ parent: critters, route, free, floorAt, indoors, hens: animate.hens, bunny }); animate.cat = tom.cat;
+  const tom = makeCat({ parent: critters, route, free, floorAt, indoors, hens: animate.hens, bunny }); animate.cat = tom.cat; const buddies = makeBuddies({ hens: animate.flock, tom, bunny, route, floorAt, free });
   const guest = makeGuest({ parent: critters, route, free, floorAt, indoors, hens: animate.hens });
   const dwarf = makeDwarf({ route, free, floorAt, indoors, swing, hens: animate.hens }); root.add(dwarf.group);
   const hive = makeHive(); root.add(hive.group);
-  let ridden = 0, swingT = 0;
+  let ridden = 0, swingT = 0, laying = 0; const sway = Object.assign(swing.userData.sway, { at: 0, wide: 0.2, push: 0, wild: false }); // push: how much somebody helps
+  function show(age) { if (laying !== animate.eggs.length) { laying = animate.eggs.length; prune(standing); } // the lawn gives way to these
+    let i = 0; const to = U.seen.array, put = (x, z, r, h) => { if (i < 12) to[i++].set(x, z, r, h); }; if (age > 2.2) { for (const e of animate.eggs) put(e.x, e.z, 0.17, 0.015); if (bunny.out()) put(bunny.x, bunny.z, 0.2, 0.045); if (tom.shown && !tom.high && tom.y < 0.3) put(tom.x, tom.z, 0.24, 0.05); for (const h of animate.flock) put(h.x, h.z, 0.21 * h.k, 0.06 * h.k); } while (i < 12) to[i++].set(999, 999, 0, 0);
+  }
 
   // mowing: every tuft keeps its own height and grows back; `back` counts the seconds down
   const { pos, cut, n } = lawn.userData, back = new Float32Array(n), lim = new Float32Array(n).fill(1); let growing = 0, snap = null; // lim: how high it may grow. Around things that stand there it is kept short, so that nothing hides them
   const height4 = (list, x, z) => { let l = 1; for (const [a, b, q] of list) { const d = Math.hypot(a - x, b - z) - q; if (d < CLEAR + FRINGE) l = Math.min(l, d < CLEAR ? 0 : 0.2 + 0.8 * (d - CLEAR) / FRINGE); } return l; };
-  const prune = (list) => { for (let i = 0; i < bloom.count; i++) { const y = at[i * 3 + 1]; if (y > -0.15 && y < 0.2) bloom.array[i * 4 + 1] = list.some(([a, b, q]) => Math.hypot(a - at[i * 3], b - at[i * 3 + 2]) < q + CLEAR + 0.12) ? 0 : size[i * 4 + 1]; } bloom.needsUpdate = true; }; // flowers too
+  const prune = (some) => { const list = [...some, ...animate.eggs.map((e) => [e.x, e.z, 0])]; for (let i = 0; i < bloom.count; i++) { const y = at[i * 3 + 1]; if (y > -0.15 && y < 0.2) bloom.array[i * 4 + 1] = list.some(([a, b, q]) => Math.hypot(a - at[i * 3], b - at[i * 3 + 2]) < q + CLEAR + 0.12) ? 0 : size[i * 4 + 1]; } bloom.needsUpdate = true; }; // flowers too
   let standing = [];
   function clearGrass(list) {
     standing = list; for (let i = 0; i < n; i++) { const l = height4(list, pos[i * 3], pos[i * 3 + 2]); if (l > lim[i] && cut.array[i] >= lim[i] - 0.01) { back[i] = 8; growing = 1; } lim[i] = l; if (cut.array[i] > l) cut.array[i] = l; } cut.needsUpdate = true; prune(list);
@@ -107,10 +111,10 @@ export function createWorld(art) {
   const tallAt = (x, z, r) => { let c = 0; for (let i = 0; i < n; i++) { const a = pos[i * 3] - x, b = pos[i * 3 + 2] - z; if (a * a + b * b < r * r && cut.array[i] > 0.6) c++; } return c; };
 
   const decor = makeDecor({ parent: root, free, route, home, cover, garden, art, setExtra(list, walk = true) { extra = list; if (walk) route.refresh(); }, clearGrass, preview, cherry: air.userData.cherry });
-  const feast = makeFeast({ parent: root, home, dwarf, guest });
+  const stoolOf = () => { const f = decor.find('fire'), s = f?.lit && f.def.more.map(([x, z, a, k]) => ({ seat: decor.world(f, x, z), at: decor.world(f, x * (1 + k), z * (1 + k)), face: Math.atan2(f.x - decor.world(f, x, z)[0], f.z - decor.world(f, x, z)[1]) })).find((q) => free(...q.at, 0.2)); return s || null; }; dwarf.hearth = stoolOf; const feast = makeFeast({ parent: root, home, dwarf, guest });
 
   return {
-    root, air, sky, home, ore, dwarf, hive, pos, mow, flatten, tallAt, chores, decor, feast, bunny, tom, guest, coop: animate, swing, cover, ride(on) { ridden = on; },
+    root, air, sky, home, ore, dwarf, hive, pos, mow, flatten, tallAt, chores, decor, feast, bunny, buddies, tom, guest, coop: animate, swing, cover, ride(on) { ridden = on; },
     moving: [hive.group, ore.group, dwarf.group, swing, critters, pond, decor.group, feast.group, ...home.moving],
     light: { key: '#ffd9a0', power: 4.1, rim: '#ff8fa8', rimPower: 0.55, fill: '#aab4ff', fillPower: 1, sky: '#9fb4ff', earth: '#8f6a78', skyPower: 1.4, rays: ['#ffc47c', '#ffefc8'], pool: [3.4, 2.7, 1.9] },
     lamps: [
@@ -121,9 +125,9 @@ export function createWorld(art) {
     grow({ block, sprout, after }) { block(cube); after(water, 1.15); after(ore.group, 1.6); after(dwarf.group, 1.6); sprout(garden, 1.0); sprout(home.house, 1.15); sprout(oak, 1.3); sprout(hive.group, 1.5); },
     update(time, dt, age, yaw, laid, near) {
       animate(time, dt, age, chores.rate.eggs); bunny.update(time, dt, age); guest.update(time, dt, age);
-      const on = Math.max(ridden, dwarf.riding); swingT += dt * (1.25 + on * 0.75); swing.rotation.set(Math.sin(swingT) * (0.2 + on * 0.16), 0, Math.sin(time * 1.5) * 0.05 * (1 - on)); decor.update(time, dt, age); feast.update(time, dt, age);
+      const on = Math.max(ridden, dwarf.riding); swingT += dt * (1.25 + on * 0.75); const wide = 0.2 + on * 0.16 + sway.push; if (Math.abs(Math.sin(swingT)) < 0.6 || wide < sway.wide) sway.wide += (wide - sway.wide) * (1 - Math.exp(-dt * (wide < sway.wide ? 1.6 : 6))); if (!sway.wild) sway.push *= Math.exp(-dt * 0.1); if (!ridden) { sway.push = 0; sway.wild = false; } sway.at = swingT; swing.rotation.set(Math.sin(swingT) * sway.wide, 0, Math.sin(time * 1.5) * 0.05 * (1 - on)); decor.update(time, dt, age); feast.update(time, dt, age);
       pond.visible = age > 2.2; chores.update(time, dt); ore.update(time, dt); dwarf.update(time, dt); hive.update(time, dt);
-      const off = home.update(dt, yaw, laid, near); air.userData.smoke.visible = off < 0.05; tom.update(time, dt, age, off);
+      const off = home.update(dt, yaw, laid, near); air.userData.smoke.visible = off < 0.05; tom.update(time, dt, age, off); buddies.update(dt); show(age);
       if (growing) { let any = 0; for (let i = 0; i < n; i++) if (cut.array[i] < lim[i]) { any = 1; if ((back[i] -= dt * chores.rate.grass) < 0) cut.array[i] = Math.min(lim[i], cut.array[i] + dt * 0.03); } cut.needsUpdate = true; growing = any; }
     },
   };

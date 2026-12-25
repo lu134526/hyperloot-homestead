@@ -1,10 +1,12 @@
 // HyperLoot character, modelled from the CC0 layered artwork. 1 unit = 1000 px of the original, feet at y 0, facing +z.
 import { THREE, rng, lerp, clamp, smooth, noise, cnv, tex, normalFrom, surf, tube, curve } from './kit.js';
-import { fight, settle, stand, style, reach, digging, upright } from './moves.js';
+import { fight, settle, stand, style, reach, digging, upright, seated } from './moves.js';
 import { CHEST, WAIST, HEAD, HAND, FOOT } from './gear.js';
+import './suits.js'; // adds its sets to those of gear.js
 import { arm, weapon, pickaxe, sickle } from './weapons.js';
 import { crown } from './aura.js';
 import { RING } from './ring.js';
+import { neckPiece, ringPiece } from './jewels.js';
 import { DANCES, moves } from './world/dance.js';
 const { sin, cos, PI, abs, max, min, sqrt } = Math;
 let slot = ''; // the piece of gear being built, noted on every mesh
@@ -21,6 +23,15 @@ export const OUTFITS = [
   { id: 'demon', th: 'Demon', tribe: 1, face: 'midnight', eye: 'opened', tint: '#ff5a3c', book: 'grimoire', kind: 'demon', glove: '#5c5a62', boot: '#17131b', cuff: '#17131b', gem: '#d8263a', hem: .66, glow: '#ff5a4a' },
   { id: 'dragon', th: 'Dragon', tribe: 1, face: 'aurum', eye: 'opened', book: 'tome', kind: 'dragon', glove: '#a32c30', boot: '#a32c30', cuff: '#5a1319', gem: '#ffb52e', hem: .6, glow: '#ff9a3c' },
   { id: 'chain', th: 'Chain Mail', tribe: 1, face: 'midnight', eye: 'blue', book: 'book', kind: 'chain', glove: '#94969b', boot: '#94969b', cuff: '#a4583f', gem: '#3f7ff0', hem: .66, glow: '#9fd8ff' },
+  { id: 'ornate', th: 'Ornate', face: 'aurum', eye: 'opened', book: 'tome', kind: 'ornate', metal: 1, closed: 1, glove: '#9a9c9a', boot: '#8f918e', cuff: '#d8921f', gem: '#ffc23a', hem: .66, glow: '#ffd76a', halo: 2.12 },
+  { id: 'holy', th: 'Holy', face: 'nimbus', eye: 'blue', book: 'grimoire', kind: 'holy', glove: '#e6dbc2', boot: '#e6dbc2', cuff: '#d8921f', gem: '#e2404c', hem: .66, glow: '#fff2c0', halo: 2.06 },
+  { id: 'plate', th: 'Plate', face: 'aurum', eye: 'blue', book: 'book', kind: 'plate', metal: 1, closed: 1, glove: '#9b9280', boot: '#a0977f', cuff: '#8b8d92', gem: '#5fd8ff', hem: .66, glow: '#9fe9ff' },
+  { id: 'ring', th: 'Ring Mail', face: 'midnight', eye: 'blue', book: 'book', kind: 'ring', glove: '#b3a88a', boot: '#6e3f2c', cuff: '#8a5640', gem: '#e2303a', hem: .66, glow: '#ff8a7a', halo: 2.06 },
+  { id: 'studded', th: 'Studded', face: 'vulpes', eye: 'opened', book: 'tome', kind: 'studded', glove: '#8a6330', boot: '#80503c', cuff: '#a4583f', gem: '#ffb52e', hem: .66, halo: 2.08 },
+  { id: 'hard', th: 'Hard Leather', face: 'aurum', eye: 'blue', book: 'book', kind: 'hard', glove: '#8f5f35', boot: '#8f5f2c', cuff: '#6d441c', gem: '#3fc8f0', hem: .66, glow: '#8fe0ff', halo: 2.08 },
+  { id: 'royal', th: 'Royal', face: 'nimbus', eye: 'purple', book: 'tome', kind: 'royal', weave: 'cracks', scarf: '#157299', back: '#157299', glove: '#54483d', boot: '#7d3540', cuff: '#7d3540', gem: '#2f9bf0', hem: .66, glow: '#ffd45e', halo: 2.16 },
+  { id: 'wayfarer', th: 'Wayfarer', face: 'vulpes', eye: 'blue', book: 'book', kind: 'wayfarer', glove: '#cdb78f', boot: '#cdb78f', cuff: '#b08d50', gem: '#1fae4b', hem: .66 },
+  { id: 'linen', th: 'Linen Sash', face: 'aurum', eye: 'blue', kind: 'linen', weave: 'stone', scarf: '#a3a7a9', back: '#666a6d', gem: '#8fe9ff', hem: .3 }, // one piece only, worn with anything
 ];
 const BARE = { id: 'none', th: 'No armour', face: 'aurum', eye: 'blue', kind: 'bare', glove: '#83868c', boot: '#74777d', cuff: '#4b4d52', gem: '#3f7ff0', hem: .66 }; // nothing worn: the robot itself
 export const SLOTS = ['head', 'chest', 'waist', 'hand', 'foot'];
@@ -29,13 +40,23 @@ export const ITEMS = {
   demon: ['Demon Crown', 'Demon Husk', 'Demonhide Belt', "Demon's Hands", 'Demonhide Boots'],
   dragon: ["Dragon's Crown", 'Dragonskin Armor', 'Dragonskin Belt', 'Dragonskin Gloves', 'Dragonskin Boots'],
   divine: ['Divine Hood', 'Divine Robe', 'Brightsilk Sash', 'Divine Gloves', 'Divine Slippers'],
-  leather: ['Leather Hood', 'Leather Armor', 'Leather Belt', 'Leather Gloves', 'Leather Boots'],
+  leather: ['Leather Hood', 'Leather Cuirass', 'Leather Collar', 'Leather Gloves', 'Leather Boots'],
   chain: ['Full Helm', 'Chain Mail', 'Mesh Belt', 'Chain Gloves', 'Chain Boots'],
   obsidian: ['Obsidian Hood', 'Obsidian Robe', 'Obsidian Sash', 'Obsidian Gloves', 'Obsidian Boots'],
   crimson: ['Crimson Hood', 'Crimson Robe', 'Crimson Scarf', 'Crimson Gloves', 'Crimson Boots'],
   arcane: ['Arcane Hood', 'Arcane Robe', 'Arcane Scarf', 'Arcane Gloves', 'Arcane Boots'],
+  ornate: ['Ornate Helm', 'Ornate Chestplate', 'Ornate Belt', 'Ornate Gauntlets', 'Ornate Greaves'],
+  holy: ['Ancient Helm', 'Holy Chestplate', 'War Belt', 'Holy Gauntlets', 'Holy Greaves'],
+  plate: ['Great Helm', 'Plate Mail', 'Plated Belt', 'Gauntlets', 'Greaves'],
+  ring: ['Helm', 'Ring Mail', 'Heavy Belt', 'Heavy Gloves', 'Heavy Boots'],
+  studded: ['War Cap', 'Studded Leather Armor', 'Studded Leather Belt', 'Studded Leather Gloves', 'Studded Leather Boots'],
+  hard: ['Cap', 'Hard Leather Armor', 'Hard Leather Belt', 'Hard Leather Gloves', 'Hard Leather Boots'],
+  royal: ['Crown', 'Shirt', 'Silk Sash', 'Gloves', 'Shoes'],
+  wayfarer: ['Leather Cap', 'Leather Armor', 'Leather Belt', 'Wool Gloves', 'Wool Shoes'],
+  linen: [, , 'Linen Sash'], // a piece without a set
 };
-export const fullSet = (id) => Object.fromEntries(SLOTS.map((k) => [k, id]));
+export const partsOf = (id) => SLOTS.filter((k, i) => !ITEMS[id] || ITEMS[id][i]); // the slots a set has something for
+export const fullSet = (id) => Object.fromEntries(partsOf(id).map((k) => [k, id]));
 
 // Colour, metal/roughness and height painted together so trims look raised and metallic.
 export class Paint {
@@ -231,11 +252,12 @@ export function makeHero(gear, art) {
   }
   // cloth hanging down the back
   if (o.back) {
-    const back = N.back = node('BackCloth', 0, 1.38, -.2); body.add(back);
+    const back = N.back = node('BackCloth', 0, 1.2, -.27); body.add(back); // it swings from the hem of the shoulder cape, so nothing of it comes out above
     const bot = o.kind === 'red' ? .2 : .34, len = 1.38 - bot;
-    const m = cloth(o, o.back, r, o.kind === 'red' ? 'plaid' : o.kind === 'white' ? 'brightEnd' : 'waves', 512);
-    back.add(mesh(surf((u, v) => { const w = lerp(.36, .2, v), a = (u - .5) * 2, y = -len * (1 - v) + (o.kind === 'white' && v < .02 ? .08 * abs(a) : 0); return [-a * w, y, -.27 * (1 - v) ** .55 + .1 * a * a * (1 - v * .3) + .018 * sin(a * 9) * (1 - v) - .015]; }, 26, 16), m, 'Cloak'));
-    if (o.kind === 'red') { const g = []; for (let i = 0; i <= 26; i++) { const a = (i / 26 - .5) * 2; back.add(mesh(new THREE.ConeGeometry(.012, .08, 4).rotateX(PI).translate(-a * .36, -len - .035, -.285 + .1 * a * a + .018 * sin(a * 9)), m, 'Fringe')); } }
+    const m = cloth(o, o.back, r, o.weave || (o.kind === 'red' ? 'plaid' : o.kind === 'white' ? 'brightEnd' : 'waves'), 512);
+    back.add(mesh(surf((u, v) => { const w = lerp(.36, .2, v), a = (u - .5) * 2, y = -len * (1 - v) + (o.kind === 'white' && v < .02 ? .08 * abs(a) : 0); return [-a * w, y, -.27 * (1 - v) ** .55 + .1 * a * a * (1 - v * .3) + .018 * sin(a * 9) * (1 - v) - .015]; }, 26, 16).translate(0, .18, .07), m, 'Cloak'));
+    if (o.weave === 'cracks') { const q = []; for (let i = 0; i <= 26; i++) { const a = (i / 26 - .5) * 2; q.push([-a * .36, -len + .18 + .028 * (i % 2), -.215 + .1 * a * a + .018 * sin(a * 9)]); } back.add(mesh(tube(q, .013, 78, 5), gold, 'CloakHem')); }
+    if (o.kind === 'red') { const g = []; for (let i = 0; i <= 26; i++) { const a = (i / 26 - .5) * 2; back.add(mesh(new THREE.ConeGeometry(.012, .08, 4).rotateX(PI).translate(-a * .36, -len + .145, -.215 + .1 * a * a + .018 * sin(a * 9)), m, 'Fringe')); } }
   }
 
   // ---- head
@@ -243,7 +265,7 @@ export function makeHero(gear, art) {
   const head = N.head = node('Head', 0, 1.42, 0), H = node('HeadParts', 0, -1.42, 0); body.add(head); head.add(H);
   H.add(mesh(surf((u, v) => { const th = (u - .5) * 2 * PI, y = lerp(1.36, 1.81, v), s = v < .55 ? 1 : sqrt(max(0, 1 - ((v - .55) / .45) ** 2)); return [.148 * s * sin(th), y, .15 * s * cos(th)]; }, 28, 16, true), steel, 'Skull'));
   const plate = d => surf((u, v) => { const x = (u - .5) * .345, y = 1.42 + v * .4, a = x / .22, b = (y - 1.6) / .3; return [x, y, .185 * sqrt(max(0, 1 - a * a * .8 - b * b * .45)) + d]; }, 14, 14);
-  if (D.kind !== 'chain' && D.kind !== 'dragon') { // the full helm and the dragon's jaw bring their own face
+  if (D.kind !== 'chain' && D.kind !== 'dragon' && !D.closed) { // the closed helms and the dragon's jaw bring their own face
   for (let i = 0; i < 6; i++) H.add(mesh(plate(-.028 + i * .006), new THREE.MeshStandardMaterial({ map: art['face-' + o.face], alphaTest: .55, side: THREE.DoubleSide, color: i < 5 ? '#6b5a4c' : '#fff', roughness: .42, metalness: i < 5 ? .2 : .25 }), 'Mask' + i));
   const eye = mesh(plate(.007), new THREE.MeshStandardMaterial({ map: art['eye-' + o.eye], emissiveMap: art['eye-' + o.eye], color: o.tint || '#fff', emissive: o.tint || '#fff', emissiveIntensity: 1.15, alphaTest: .4, roughness: .3 }), 'Eyes'); eye.castShadow = false; H.add(eye);
   }
@@ -264,26 +286,29 @@ export function makeHero(gear, art) {
     const p = new Paint(1024, 128, '#29251f', .5); for (let i = 0; i < 18; i++) p.gold([[i / 18, .2], [(i + .5) / 18, .8], [(i + 1) / 18, .2]], 6).gold([[i / 18, .8], [(i + .5) / 18, .2], [(i + 1) / 18, .8]], 6); p.gold([[0, .06], [1, .06]], 10).gold([[0, .94], [1, .94]], 10);
     H.add(mesh(surf((u, v) => { const th = (u - .5) * 2 * PI, rr = lerp(.232, .2, v); return [rr * sin(th), 1.375 + v * .085, rr * cos(th) * .98 + .015]; }, 48, 3, true), p.mat(), 'Collar'));
   } else if (!WAIST[W.kind]) {
-    const sc = cloth(o, o.scarf, r, o.kind === 'red' ? 'plaid' : o.kind === 'white' ? 'bright' : 'waves');
-    H.add(mesh(surf((u, v) => { const th = (u - .5) * 2 * PI, y = 1.325 + v * .17 - .035 * cos(th), rr = .2 + .05 * sin(v * PI) + .018 * abs(sin(v * PI * 2.6 + th * .7)) - .04 * smooth(-.2, -.8, cos(th)); return [rr * sin(th) * 1.05, y, rr * cos(th) + .012]; }, 48, 16, true), sc, 'Scarf'));
-    H.add(mesh(surf((u, v) => { const th = (u - .5) * 2 * PI, y = 1.265 + v * .14 - .03 * cos(th), rr = .262 + .062 * sin(v * PI) + .01 * sin(th * 5 + v * 5) - .07 * smooth(-.2, -.8, cos(th)); return [rr * sin(th) * 1.08, y, rr * cos(th) + .02]; }, 48, 10, true), sc, 'ScarfFold'));
+    const sc = cloth(o, o.scarf, r, o.weave ? o.weave : o.kind === 'red' ? 'plaid' : o.kind === 'white' ? 'bright' : 'waves');
+    // two rolls laid around the neck: each one bulges out of what lies under it there, the shoulder cape and the folds of the hood, and both its edges are tucked in
+    const under = (th, y) => { const c = cos(th), b = smooth(-.3, 1, -c), v = (y + .13 * smooth(.2, 1, c) - 1.37 + .05 * b) / (.19 + .05 * b); let rr = .2; if (!HEAD[D.kind] && v < 1.02) { const w = clamp(v); rr = max(rr, lerp(.25 + .06 * b, .205, w ** .7) + .02 * sin(w * PI) + .008); }
+      if (C.cape && y < 1.475) { const k = clamp((1.475 - y) / .3); rr = max(rr, lerp(.165, .455, k ** .72) * lerp(1, lerp(.95, .79, k), c * c)); } else if (y < 1.4) rr = max(rr, radius(y) * lerp(1, .84, c * c)); return rr; };
+    const roll = (y0, tall, out, wave) => (u, v) => { const th = (u - .5) * 2 * PI, c = cos(th), y = y0 + v * tall - .035 * c + .008 * sin(th * 3 + wave), p = sin(v * PI), rr = under(th, y0 + tall / 2 - .035 * c) + out * p ** .7 - .035 * (1 - p) + .007 * sin(th * 5 + v * 5 + wave) * p; return [rr * sin(th), y, rr * c + .01]; };
+    H.add(mesh(surf(roll(1.36, .15, .045, 0), 60, 12, true), sc, 'Scarf')); H.add(mesh(surf(roll(1.265, .15, .035, 2), 60, 12, true), sc, 'ScarfFold'));
   }
   // ---- amulet and halo go with the chest piece
   o = C; slot = 'style';
-  const am = N.amulet = node('Amulet', 0, W.kind === 'leather' && !bulk ? 1.31 : 1.25, W.kind === 'leather' && !bulk ? .29 : o.cape || bulk ? .4 : slim ? .3 : .335); body.add(am);
-  const plain = o.kind === 'bare'; if (!plain) { am.add(mesh(new THREE.OctahedronGeometry(.045, 0).scale(.85, 1.25, .8), flat(o.gem, .12, .1, { emissive: o.gem, emissiveIntensity: .55, flatShading: true }), 'Gem'));
+  const high = !bulk && ['leather', 'ornate', 'ring', 'hard', 'wayfarer'].includes(W.kind), am = N.amulet = node('Amulet', 0, high ? 1.31 : 1.25, high ? W.kind === 'leather' ? .29 : .32 : !bulk && ['holy', 'plate', 'studded'].includes(W.kind) ? .335 : o.cape || bulk ? .4 : slim ? .3 : .335); body.add(am);
+  const plain = o.kind === 'bare'; if (gear.neck) am.add(neckPiece(gear.neck)); else if (!plain) { am.add(mesh(new THREE.OctahedronGeometry(.045, 0).scale(.85, 1.25, .8), flat(o.gem, .12, .1, { emissive: o.gem, emissiveIntensity: .55, flatShading: true }), 'Gem'));
   for (const q of [[.3, .5, .4], [1.2, .2, -.6], [-.5, 1.1, .2]]) am.add(mesh(new THREE.TorusGeometry(.056, .0075, 6, 22).rotateX(q[0]).rotateY(q[1]).rotateZ(q[2]), gold, 'AmuletWire')); }
 
   // the gold ring: always there, whatever he wears
   const ring = N.ring = node('Ring', 0, 2, 0); body.add(ring);
-  { const g = new THREE.BufferGeometry();  g.setIndex(RING.index); for (const [k, n] of [['position', 3], ['uv', 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(RING[k], n)); const f = g.toNonIndexed().scale(RING_SIZE, RING_SIZE, RING_SIZE); f.computeVertexNormals();
-    ring.add(mesh(f, memo('goldring', () => flat('#e8dcd0', .6, .1, { map: art['ring-gold'], emissiveMap: art['ring-gold'], emissive: '#ffffff', emissiveIntensity: .22, side: THREE.DoubleSide })), 'LootRing')); }
+  { const g = new THREE.BufferGeometry();  g.setIndex(RING.index); for (const [k, n] of [['position', 3], ['uv', 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(RING[k], n)); const f = g.toNonIndexed().scale(RING_SIZE, RING_SIZE, RING_SIZE); f.computeVertexNormals(); f.computeBoundingBox(); ring.userData.rim = (f.boundingBox.max.x - f.boundingBox.min.x) / 2;
+    if (gear.ring && gear.ring !== 'gold') ring.add(ringPiece(gear.ring, ring.userData.rim)); else ring.add(mesh(f, memo('goldring', () => flat('#e8dcd0', .6, .1, { map: art['ring-gold'], emissiveMap: art['ring-gold'], emissive: '#ffffff', emissiveIntensity: .22, side: THREE.DoubleSide })), 'LootRing')); }
 
   // arms: side -1 is the character's right, which holds the weapon
   const armour = !!CHEST[C.kind], plainHand = !HAND[G.kind];
   const sleeveMat = armour ? null : o.kind === 'stone' ? cloth(o, o.robe, r, 'stone', 1024) : cloth(o, o.robe, r, 'plain');
   const inMat = armour ? null : flat(o.kind === 'stone' ? '#1b1b1e' : new THREE.Color(o.robe).multiplyScalar(.35), .95, 0, { side: THREE.DoubleSide });
-  const glove = memo('glove' + G.id, () => { const gl = new Paint(256, 256, G.glove, G.kind === 'chain' ? .35 : .75); if (G.kind === 'chain') { gl.y.fillStyle = 'rgb(0,90,200)'; gl.y.fillRect(0, 0, 256, 256); } gl.grain(700, .16, r); const m = gl.mat({}, 1); m.side = THREE.FrontSide; return m; });
+  const glove = memo('glove' + G.id, () => { const gl = new Paint(256, 256, G.glove, G.kind === 'chain' || G.metal ? .35 : .75); if (G.kind === 'chain' || G.metal) { gl.y.fillStyle = 'rgb(0,90,200)'; gl.y.fillRect(0, 0, 256, 256); } gl.grain(700, .16, r); const m = gl.mat({}, 1); m.side = THREE.FrontSide; return m; });
   for (const s of [-1, 1]) {
     const L = s < 0 ? 'R' : 'L', sh = N['shoulder' + L], el = N['elbow' + L], ha = N['hand' + L];
     slot = 'chest';
@@ -309,7 +334,7 @@ export function makeHero(gear, art) {
   // ---- feet
   const fat = bulk ? 1.2 : 1;
   o = F; slot = 'foot';
-  const boot = memo('boot' + F.id, () => { const bt = new Paint(256, 256, o.boot, o.kind === 'demon' ? .18 : o.kind === 'chain' ? .35 : .82); if (o.kind === 'chain') { bt.y.fillStyle = 'rgb(0,90,200)'; bt.y.fillRect(0, 0, 256, 256); } bt.grain(900, o.kind === 'leather' ? .07 : .2, r).folds(6, .2, r); return bt.mat({}, 1); }); const cuffM = o.trim && o.kind !== 'red' ? gold : flat(o.cuff, .85), sole = flat(o.kind === 'red' ? '#4d1f16' : '#26262a', .9);
+  const boot = memo('boot' + F.id, () => { const bt = new Paint(256, 256, o.boot, o.kind === 'demon' ? .18 : o.kind === 'chain' || o.metal ? .35 : .82); if (o.kind === 'chain' || o.metal) { bt.y.fillStyle = 'rgb(0,90,200)'; bt.y.fillRect(0, 0, 256, 256); } bt.grain(900, o.kind === 'leather' ? .07 : .2, r).folds(6, .2, r); return bt.mat({}, 1); }); const cuffM = o.trim && o.kind !== 'red' ? gold : flat(o.cuff, .85), sole = flat(o.kind === 'red' ? '#4d1f16' : '#26262a', .9);
   for (const s of [-1, 1]) {
     const L = s < 0 ? 'R' : 'L', hip = N['hip' + L] = node('Hip' + L, s * (bulk ? .19 : slim ? .165 : .185), .62, 0), kn = N['knee' + L] = node('Knee' + L, 0, -.27, 0); root.add(hip); hip.add(kn);
     hip.add(mesh(new THREE.CapsuleGeometry(.108, .16, 6, 18).scale(fat, 1, fat).translate(0, -.1, 0), steel, 'Thigh'), mesh(new THREE.SphereGeometry(.082, 16, 12).translate(0, -.27, 0), pale, 'KneeJoint'));
@@ -333,7 +358,7 @@ export function makeHero(gear, art) {
   arm(gear.weapon, held, bi, art); if (arms && arms.type !== 'book') { N.hold = holdOf(arms.id); strap(N, held, arms.type); N.reach = reachFor(N, held, arms.type); }
   if (SLOTS.every((k) => gear[k] === gear.head)) { slot = 'set'; crown(gear.head, N); } // all five of one kind
   const glow = arms?.glow || o.glow || '#8fe9ff';
-  root.userData = { N, glow, hold: arms?.type || '', arm: arms?.id || '', stride: o.hem < .25 ? .6 : 1, ringY: D.kind === 'dragon' ? 2.06 : D.kind === 'demon' ? 2.12 : 2 }; // long robes take shorter steps
+  root.userData = { N, glow, hold: arms?.type || '', arm: arms?.id || '', stride: o.hem < .25 ? .6 : 1, ringY: D.kind === 'dragon' ? 2.06 : D.kind === 'demon' ? 2.12 : D.halo || 2 }; // long robes take shorter steps
   return root;
 }
 
@@ -346,7 +371,7 @@ export function poseHero(root, t, ph, w, c = 0) {
   N.hipL.rotation.set(-(S * .64 + .1) * g - .3 * low - .16 * max(0, -lean), 0, -u.sway / .62 + .03); N.hipR.rotation.set((S * .64 - .1) * g + .12 * low - .16 * max(0, lean), 0, -u.sway / .62 - .03);
   N.kneeL.rotation.x = g * (.14 + 1.05 * max(0, cos(ph + .4)) ** 1.4) + .5 * low + .3 * max(0, -lean); N.kneeR.rotation.x = g * (.14 + 1.05 * max(0, -cos(ph + .4)) ** 1.4) + .5 * low + .3 * max(0, lean);
   N.body.rotation.set(.1 * w + .012 * br * idle - .08 * k + (cutting ? .3 * k : 0), S * .17 * w, K * .045 * w - .035 * lean);
-  N.robe.rotation.set(.04 * w, -S * .07 * w, S * .05 * w); if (N.back) N.back.rotation.set(.02 + .26 * w + .05 * sin(ph * 2) * w + br * .02, 0, S * .05 * w); if (N.tail) N.back.rotation.y = sin(t * 1.3) * .13 - S * .16 * w;
+  N.robe.rotation.set(.04 * w, -S * .07 * w, S * .05 * w); const pinned = N.hold && !N.tail && u.s >= .5 ? .15 : 1; if (N.back) N.back.rotation.set(.02 + (.26 * w + .05 * sin(ph * 2) * w) * pinned + br * .02 * pinned, 0, S * .05 * w); if (N.tail) N.back.rotation.y = sin(t * 1.3) * .13 - S * .16 * w;
   N.head.rotation.set(-.07 * w + br * .015 - .1 * k + (cutting ? -.1 * k : 0), -S * .15 * w + look, sin(t * .8) * .02 + .03 * lean - K * .03 * w);
   const cut = cutting, hold = cut ? 'cut' : u.s >= .5 && u.hold !== 'book' ? '' : u.hold; // cut: with the sickle. The weapon on his back leaves the hand free
   if (hold === 'book') { N.shoulderR.rotation.set(-.12 + br * .02 + S2 * -.12 * w - 1.15 * k, 0, -.78 - .2 * k); N.elbowR.rotation.set(-1.18 + br * .03 + .55 * k, 0, 0); N.handR.rotation.set(-.25, 0, 0); }
@@ -359,7 +384,7 @@ export function poseHero(root, t, ph, w, c = 0) {
   const a = c * PI * 4, R = .95 * k; // while casting the book circles the body
   N.book.position.set(lerp(-.6, -cos(a) * 1.0, k), 1.66 + sin(t * 1.7) * .035 - .5 * k, lerp(.36, sin(a) * 1.0, k));
   N.book.rotation.set(sin(t * 1.1) * .06, sin(t * .7) * .18 + a, sin(t * 1.3) * .05);
-  N.ring.position.y = u.ringY + sin(t * 1.5 + 1) * .02; N.ring.rotation.set(.16, t * .5, .1);
+  N.ring.position.set(0, u.ringY + sin(t * 1.5 + 1) * .02, 0); N.ring.rotation.set(.16, t * .5, .1);
   if (N.glow) N.glow(t); if (N.wings) { const f = .07 * sin(t * 1.15) + .1 * w * sin(ph * 2) - .1 * w + .5 * k; N.wings.visible = true; N.wingL.rotation.set(0, -f, f * .3); N.wingR.rotation.set(0, f, -f * .3); } // the wings breathe, and open with every stroke
   style(root, t, ph, c > 0 ? 0 : w); stand(root);
 }
@@ -373,7 +398,7 @@ export function poseAct(root, kind, k, t, p = 0) { const u = root.userData; u.ki
 const QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), PA = new THREE.Vector3(), PB = new THREE.Vector3(), MA = new THREE.Matrix4(), SA = new THREE.Vector3();
 function carry(root, kind, k, t) {
   const u = root.userData, N = u.N, W = N.weapon, busy = kind && k > .4, asleep = busy && kind === 'sleep'; const cut = u.stroke && u.cut, free = !N.reach || u.s >= .5; N.tool.visible = !!busy && kind === 'dig' && free; N.cutter.visible = !!cut && free; W.visible = !asleep; if (!N.reach) return;
-  const back = busy || cut || u.away || u.stow, now = u.stroke, dt = t - (u.t ?? -99); u.t = t; if (back) u.rest = 0; else u.rest = (u.rest || 0) + max(0, dt); // away: he is at work, or on his way there. Afterwards he waits a while before he draws
+  const back = !u.show && (busy || cut || u.away || u.stow); if (u.show) u.rest = 9; const now = u.stroke, dt = t - (u.t ?? -99); u.t = t; if (back) u.rest = 0; else u.rest = max(u.show ? 9 : 0, (u.rest || 0) + max(0, dt)); // away: he is at work, or on his way there. Afterwards he waits a while before he draws
   let s = u.s ?? 0; if (dt < 0 || dt > 1 || asleep) s = back ? 1 : 0; else { if (back) u.way = 1; else if (now || u.rest > 4) u.way = 0; s = u.way ? min(1, s + dt / (cut ? .25 : .85)) : max(0, s - dt / (u.stroke ? .3 : .85)); } u.s = s; // what he has begun he finishes
   const home = (o) => { if (W.parent !== o) o.add(W); W.position.set(0, 0, 0); W.quaternion.identity(); }, R = N.reach;
   if (s > 0 && s < 1) { const r = smooth(0, .42, s) * (1 - smooth(.58, 1, s)); for (const [o, x, z] of [[N.shoulderR, R.arm[0], R.arm[1]], [N.elbowR, R.arm[2], 0]]) o.rotation.set(lerp(o.rotation.x, x, r), lerp(o.rotation.y, 0, r), lerp(o.rotation.z, z, r)); N.handR.quaternion.slerp(R.hand, r); N.body.rotation.y += .16 * r; }
@@ -383,8 +408,8 @@ function carry(root, kind, k, t) {
   PB.set(0, -R.slip * smooth(.05, .4, s), 0).applyQuaternion(QA); W.position.copy(PA).add(PB).lerp(N.sheath.position, smooth(.38, .5, s)); W.quaternion.copy(QA);
 }
 function act(root, kind, k, t, p = 0) {
-  const N = root.userData.N, u = root.userData, hold = u.hold, free = hold !== 'book'; root.position.set(0, (u.hop || 0) * root.scale.x, 0); root.rotation.y = u.turn || 0;
-  if (!kind || k <= 0) return; if (kind === 'sit' || kind === 'sleep' || DANCES[kind]) { u.floor = 1 - k; u.lift *= 1 - k; } else u.sway *= 1 - k;
+  const N = root.userData.N, u = root.userData, hold = u.hold, free = hold !== 'book'; root.position.set(0, (u.hop || 0) * root.scale.x, (u.slip || 0) * root.scale.x); root.rotation.set(u.pitch || 0, u.turn || 0, 0);
+  u.show = false; if (N.mallow && kind !== 'sit') N.mallow.visible = false; if (!kind || k <= 0) return; if (kind === 'sit' || kind === 'sleep' || DANCES[kind]) { u.floor = 1 - k; u.lift *= 1 - k; } else u.sway *= 1 - k;
   const to = (o, x, y, z) => { const r = o.rotation; if (o === N.handR) { o.quaternion.slerp(Q3.setFromEuler(E3.set(x, y, z)), k); return; } r.set(lerp(r.x, x, k), lerp(r.y, y, k), lerp(r.z, z, k)); };
   const bend = (a, y = 0, z = 0) => to(N.body, a, y, z), legs = (step, low) => { to(N.hipR, -step - low * .52, 0, -.12); to(N.kneeR, low, 0, 0); to(N.hipL, step - low * .52, 0, .12); to(N.kneeL, low + max(0, step) * .3, 0, 0); }; // the feet find the ground by themselves
   if (free && kind !== 'dig') { to(N.handR, -.15, 0, 0); if (kind === 'fish') { to(N.shoulderR, -.15, 0, -.3); to(N.elbowR, -.7, 0, 0); } }
@@ -403,8 +428,8 @@ function act(root, kind, k, t, p = 0) {
   else if (kind === 'hold') { for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; to(N['shoulder' + L], -.95 - p * .12, 0, q * -.12); to(N['elbow' + L], -.75, 0, 0); } bend(-.06, sin(t * 1.5) * .16, sin(t * 1.5) * .06); u.sway += sin(t * 1.5) * .035 * k; to(N.head, .22 + p * .05, sin(t * .8) * .12, sin(t * 1.1) * .13); N.book.position.lerp(V3.set(.95, 1.35, .1), k); } // rocks what he holds
   else if (kind === 'sit') {
     const s = p * .35; for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; const kick = max(0, sin(t * 2.2 + (q > 0 ? 0 : PI))) * .2; to(N['hip' + L], -1.42 + s * .2 - kick * .25, 0, q * .05); to(N['knee' + L], 1.15 - s - kick, 0, 0); to(N['shoulder' + L], -1.35, 0, q * .42); to(N['elbow' + L], -1.35, 0, 0); }
-    bend(-.12 + s * .4 + sin(t * 1.9) * .015, sin(t * .45) * .1, sin(t * .7) * .035); to(N.head, .04 + sin(t * 1.9) * .02, sin(t * .45) * .35, sin(t * .7) * .08); if (free) { const z = t % 16, chin = smooth(5, 5.8, z) * smooth(10, 9.2, z) * k; if (chin > .01) { reach(N, 'L', V3.set(.07, 1.44, .3), null, chin); N.body.rotation.x += .16 * chin; N.head.rotation.z -= .1 * chin; } } to(N.robe, N.slim ? -.05 : -.34, 0, 0); if (N.back) N.back.rotation.x += .25 * k;
-    N.book.position.lerp(V3.set(-.15, 1.35, .75), k); N.book.rotation.set(lerp(N.book.rotation.x, .3, k), 0, 0);
+    bend(-.12 + s * .4 + sin(t * 1.9) * .015, sin(t * .45) * .1, sin(t * .7) * .035); to(N.head, .04 + sin(t * 1.9) * .02, sin(t * .45) * .35, sin(t * .7) * .08); if (u.rope > 0) { N.body.rotation.x -= p * .32 * k; N.head.rotation.x += p * .1 * k; } if (free && !u.rope && !u.fire) { const z = t % 16, chin = smooth(5, 5.8, z) * smooth(10, 9.2, z) * k; if (chin > .01) { reach(N, 'L', V3.set(.07, 1.44, .3), null, chin); N.body.rotation.x += .16 * chin; N.head.rotation.z -= .1 * chin; } } to(N.robe, N.slim ? -.05 : -.34, 0, 0); if (N.back) N.back.rotation.x += .25 * k;
+    N.book.position.lerp(V3.set(-.15, 1.35, .75), k); N.book.rotation.set(lerp(N.book.rotation.x, .3, k), 0, 0); if (u.fire) seated(root, t, k);
   } else if (kind === 'sleep') {
     for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; to(N['hip' + L], 0, 0, q * .04); to(N['knee' + L], .05, 0, 0); to(N['shoulder' + L], -.2, 0, q * .2); to(N['elbow' + L], -.9, 0, 0); }
     const br = sin(t * 1.25), side = smooth(-.3, .3, sin(t * .11)); to(N.shoulderL, -.62 + br * .03, 0, .02); to(N.elbowL, -1.55 - br * .03, 0, 0); to(N.kneeR, .05 + side * .5, 0, 0); to(N.hipR, -side * .25, 0, -.04 - side * .12); to(N.body, br * .02, 0, 0); to(N.robe, 0, 0, 0); to(N.head, .1 + br * .015, .28 - side * .56, 0); // breathes with a hand on his belly, turns his head now and then

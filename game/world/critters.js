@@ -1,31 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { Builder as Base } from '../engine/builder.js';
+import { Builder, hen, cat } from './pets.js';
 import { U } from '../engine/shared.js';
 import { S, WATER_Y, rng, height, clamp, lerp } from './layout.js';
 import { BACK, EGGS, luck } from './chores.js';
 
-export class Builder extends Base { constructor() { super(); this.dry = true; } }
+export { Builder, cat };
 const PI = Math.PI;
 export const turn = (a, b, k) => { let d = (b - a) % (PI * 2); if (d > PI) d -= PI * 2; if (d < -PI) d += PI * 2; return a + d * k; };
 
 const smoothTurn = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
-function hen(body, wing) {
-  const root = new THREE.Group();
-  const b = new Builder();
-  b.ball('flat', body, 0.17, [0, 0.2, 0], { s: [0.85, 0.85, 1.1] });
-  b.ball('flat', wing, 0.1, [0.13, 0.21, -0.01], { s: [0.4, 0.75, 1.2] }); b.ball('flat', wing, 0.1, [-0.13, 0.21, -0.01], { s: [0.4, 0.75, 1.2] });
-  b.box('flat', wing, [0.06, 0.18, 0.1], [0, 0.32, -0.17], { r: [-0.5, 0, 0] });
-  for (const s of [-1, 1]) b.box('flat', '#f0a030', [0.03, 0.1, 0.03], [s * 0.06, 0.04, 0]);
-  root.add(b.build());
-  const h = new Builder();
-  h.box('flat', body, [0.12, 0.2, 0.12], [0, 0.07, 0.03]); h.box('flat', '#e83c3c', [0.04, 0.08, 0.12], [0, 0.2, 0.03]);
-  h.box('flat', '#ffb030', [0.05, 0.05, 0.08], [0, 0.1, 0.12]); h.box('flat', '#e83c3c', [0.04, 0.06, 0.03], [0, 0.03, 0.1]);
-  for (const s of [-1, 1]) h.box('flat', '#2a1d27', [0.02, 0.035, 0.035], [s * 0.06, 0.13, 0.06]);
-  const head = h.build(); head.position.set(0, 0.26, 0.13); root.add(head);
-  root.userData.head = head;
-  return root;
-}
-
 function duck(k, body, headC) {
   const b = new Builder();
   b.ball('flat', body, 0.2, [0, 0.07, 0], { s: [0.8, 0.6, 1.2] });
@@ -37,34 +20,11 @@ function duck(k, body, headC) {
   return g;
 }
 
-export function cat(c = '#f0a050', d = '#d07c38') {
-  const g = new THREE.Group(), b = new Builder();
-  b.ball('flat', c, 0.2, [0, 0.12, 0], { s: [1.25, 0.72, 0.85] });
-  for (const x of [-0.06, 0.03, 0.12]) { const k = Math.sqrt(1 - (x / 0.25) ** 2) * 1.02; b.add(new THREE.TorusGeometry(0.17 * k, 0.016, 5, 10, 1.7).rotateZ(PI / 2 - 0.85).rotateY(PI / 2).scale(1, 0.85, 1), 'flat', d, { p: [x, 0.12, 0] }); } // stripes that lie on the back, so that nobody takes them for legs
-  for (const z of [0.2, 0.13]) b.ball('flat', '#fff0d8', 0.034, [-0.13 - (z > 0.15 ? 0.03 : 0.12) + 0.02, 0.03, z], { s: [1.5, 0.75, 1] });
-  b.ball('flat', c, 0.125, [-0.2, 0.15, 0.1], {});
-  for (const s of [-1, 1]) b.add(new THREE.ConeGeometry(0.05, 0.1, 4), 'flat', d, { p: [-0.2 + s * 0.065, 0.28, 0.09] });
-  b.box('flat', '#fff0d8', [0.09, 0.05, 0.05], [-0.2, 0.11, 0.21]); for (const s of [-1, 1]) b.box('flat', '#5a3028', [0.05, 0.02, 0.02], [-0.2 + s * 0.05, 0.17, 0.22]);
-  const body = b.build(); g.add(body);
-  const t = new Builder();
-  t.limb('flat', d, [0, 0, 0], [0.05, -0.16, 0.05], 0.04, 0.035, { seg: 5 }); t.limb('flat', '#fff0d8', [0.05, -0.15, 0.05], [0.0, -0.27, 0.06], 0.035, 0.03, { seg: 5 });
-  const tail = t.build(); tail.position.set(0.22, 0.08, 0.14); g.add(tail);
-  // somebody left an umbrella for bad weather
-  const u = new Builder(); u.limb('flat', '#6a4a3a', [0.12, -0.02, -0.12], [0.02, 0.72, 0], 0.016, 0.016, { seg: 5 });
-  for (let i = 0; i < 8; i++) {
-    const w = new THREE.CylinderGeometry(0.03, 0.5, 0.2, 2, 1, true, (i * PI) / 4, PI / 4); u.add(w, 'flat', i % 2 ? '#fff3dc' : '#e0483a', { p: [0.02, 0.66, 0] });
-    const v = w.toNonIndexed(), q = v.attributes.position; for (let j = 0; j < q.count; j += 3) { const x = q.getX(j), y = q.getY(j), z = q.getZ(j); q.setXYZ(j, q.getX(j + 1), q.getY(j + 1), q.getZ(j + 1)); q.setXYZ(j + 1, x, y, z); } v.computeVertexNormals(); u.add(v, 'flat', '#8a3a3a', { p: [0.02, 0.655, 0] }); // its inner side
-  }
-  u.ball('flat', '#ffd45e', 0.035, [0.02, 0.78, 0]); const umbrella = u.build(); g.add(umbrella);
-  g.userData = { body, tail, umbrella };
-  return g;
-}
-
 // breathing, the tail, and what being stroked does; `bad`: the umbrella opens
 export function catLife(o, time, dt, bad) {
   const u = o.userData, k = u.open = clamp((u.open || 0) + (bad ? dt : -dt) * 1.6), joy = u.joy = Math.max(0, (u.joy || 0) - dt), up = clamp(joy * 2); // joy: seconds of being stroked
   u.umbrella.visible = k > 0.01; u.umbrella.scale.setScalar(Math.max(0.01, smoothTurn(k)));
-  u.body.scale.set(1 + up * Math.sin(time * 7) * 0.03, 1 + Math.sin(time * 1.7) * 0.035 + up * (0.12 + Math.sin(time * 7) * 0.05), 1); u.tail.rotation.z = Math.sin(time * 1.1) * 0.35 * (0.5 + 0.5 * Math.sin(time * 0.37)) * (1 - up) + up * (1.9 + Math.sin(time * 6) * 0.35);
+  u.body.scale.set(1 + up * Math.sin(time * 7) * 0.03, 1 + Math.sin(time * 1.7) * 0.035 + up * (0.12 + Math.sin(time * 7) * 0.05), 1); u.tail.rotation.set(0, Math.sin(time * 1.1) * 0.16 * (0.5 + 0.5 * Math.sin(time * 0.37)) + up * Math.sin(time * 6) * 0.2, up * 0.5);
 }
 
 export function butterfly(c1, c2) {
@@ -83,7 +43,7 @@ export function makeCritters(scene, { route, free, floorAt, indoors, nest }) {
 
   const roost = { x: -0.95, z: 1.75, r: 0.85 };
   const hens = [['#fffaf0', '#e8dccc', 1], ['#c87848', '#a05a38', 0.95], ['#ffe07a', '#f5c84e', 0.5], ['#ffe07a', '#f5c84e', 0.5]].map(([a, b, k], i) => {
-    const g = hen(a, b); g.scale.setScalar(k); all.add(g);
+    const g = hen(a, b, [{}, { dirt: '#7a4028', scarf: '#3f9a8c' }, { dirt: '#e0a03c', chick: true }, { dirt: '#e0a03c', chick: true }][i]); g.scale.setScalar(k); all.add(g);
     return { g, k, x: roost.x + (i - 1.5) * 0.3, z: roost.z + (i % 2) * 0.3, a: i, wait: 1 + r() * 2, hop: 0, peck: 0, air: -1, held: false, tired: 0, own: 20 + i * 25, flee: 0, from: null, q: [], stay: 0, laid: null, lead: i === 2 ? 0 : i === 3 ? 0 : -1 };
   });
 
@@ -108,7 +68,7 @@ export function makeCritters(scene, { route, free, floorAt, indoors, nest }) {
   // an egg lies where the hen stood; the grass round it is trodden down, so that it can be seen
   const eggs = [], layers = hens.filter((h) => h.lead < 0);
   function lay(h, kind = luck(EGGS, EGGS[0])) {
-    const b = new Builder(); if (kind.b) for (let i = 0; i < 9; i++) { const a = i * 2.4, y = 0.05 + i * 0.019, q = 0.098 * Math.sqrt(Math.max(0, 1 - ((y - 0.125) / 0.131) ** 2)); b.ball('flat', kind.b, 0.016, [Math.cos(a) * q, y, Math.sin(a) * q]); } b.ball('flat', kind.a, 0.125, [0, 0.125, 0], { s: [0.8, 1.05, 0.8], detail: 2 });
+    const b = new Builder(); if (kind.b) for (let i = 0; i < 9; i++) { const a = i * 2.4, y = 0.05 + i * 0.019, q = 0.098 * Math.sqrt(Math.max(0, 1 - ((y - 0.125) / 0.131) ** 2)); b.ball('flat', kind.b, 0.016, [Math.cos(a) * q, y, Math.sin(a) * q]); } b.ball('flat', kind.a, 0.125, [0, 0.125, 0], { s: [0.8, 1.05, 0.8], detail: 2 }); for (let i = 0; i < 22; i++) { const a = i * 2.4, q = 0.125 + (i % 3) * 0.018, l = 0.075, y = 0.012 + (i % 4) * 0.013, u = a + PI / 2 + (i % 5 - 2) * 0.16; b.limb('flat', ['#e8c468', '#cf9f48', '#f4dc92'][i % 3], [Math.cos(a) * q - Math.cos(u) * l, y, Math.sin(a) * q - Math.sin(u) * l], [Math.cos(a) * q + Math.cos(u) * l, y + 0.016, Math.sin(a) * q + Math.sin(u) * l], 0.011, 0.008, { seg: 4 }); }
     const p = h.x - Math.sin(h.a) * 0.3, q = h.z - Math.cos(h.a) * 0.3, ok = open(p, q, 0.12), x = ok ? p : h.x, z = ok ? q : h.z, e = { g: b.build('egg'), kind, x, z, t: 0 }; e.g.position.set(x, height(x, z) + 0.06, z); all.add(e.g); eggs.push(e); nest(x, z); h.laid = e; h.own = BACK.eggs * 2.6; return e;
   }
   const UP = 0.8, HANG = 2.1, DOWN = 2.5; // seconds: risen, let go, back on the ground
@@ -119,13 +79,14 @@ export function makeCritters(scene, { route, free, floorAt, indoors, nest }) {
     const pop = clamp((grow - 2.2) / 0.5);
     for (const e of eggs) { if (Math.floor(e.t / 12) !== Math.floor((e.t + dt) / 12)) nest(e.x, e.z); e.t += dt; const k = clamp(e.t / 0.3); e.g.scale.setScalar(k * (1 + Math.sin(k * Math.PI) * 0.4)); e.g.rotation.z = Math.sin(time * 5 + e.x * 9) * 0.12 * (Math.sin(time * 0.8 + e.z) > 0.6 ? 1 : 0); }
     for (const h of hens) {
+      if (h.ride) { h.ride(h, dt, time, pop); continue; } // on the back of the cat (buddies.js)
       h.flee -= dt; if (h.tired > 0) h.tired -= dt * rate;
       if (h.lead < 0 && h.air < 0 && !h.held && eggs.length < 4 && (h.own -= dt * rate) < 0) lay(h);
       if (h.air >= 0) { // under a spell: up, a moment of floating, down with a bump
-        const t = h.air += dt, y0 = floorAt(h.x, h.z), hd = h.g.userData.head; let y = 0, sq = 1;
+        const t = h.air += dt, y0 = floorAt(h.x, h.z), hd = h.g.userData; let y = 0, sq = 1;
         if (t < UP) y = 1.6 * (1 - (1 - t / UP) ** 3); else if (t < HANG) y = 1.6 + Math.sin((t - UP) * 7) * 0.05; else if (t < DOWN) { const k = (t - HANG) / (DOWN - HANG); y = 1.6 * (1 - k * k); } else { if (!h.landed) { h.landed = true; lay(h); h.bump = true; } sq = 1 - 0.4 * Math.sin(clamp((t - DOWN) / 0.4) * Math.PI); }
         const spin = clamp(t / UP) * (t < HANG ? 1 : clamp(1 - (t - HANG) / (DOWN - HANG)));
-        h.g.position.set(h.x, y0 + y, h.z); h.g.rotation.set(Math.sin(t * 9) * 0.35 * spin, h.a + smoothTurn(t / HANG) * PI * 4, Math.sin(t * 13) * 0.4 * spin); h.g.scale.set(h.k * pop * (2 - sq), h.k * pop * sq, h.k * pop * (2 - sq)); hd.rotation.x = -0.5 * spin; hd.position.y = 0.26 + 0.05 * spin;
+        h.g.position.set(h.x, y0 + y, h.z); h.g.rotation.set(Math.sin(t * 9) * 0.35 * spin, h.a + smoothTurn(t / HANG) * PI * 4, Math.sin(t * 13) * 0.4 * spin); h.g.scale.set(h.k * pop * (2 - sq), h.k * pop * sq, h.k * pop * (2 - sq)); hd.top.rotation.x = -0.25 * spin; hd.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 16 + i * PI) * 0.9 * spin; });
         if (t > DOWN + 0.4) { h.air = -1; h.held = false; h.tired = BACK.eggs; h.flee = 2.5; h.wait = 0.01; h.peck = 0; }
         continue;
       }
@@ -142,9 +103,9 @@ export function makeCritters(scene, { route, free, floorAt, indoors, nest }) {
       } else if (!lead) { h.wait = h.flee > 0 ? 0.05 : 1.6 + r() * 3.5; } else h.peck += dt;
       const moving = h.peck === 0;
       h.g.position.set(h.x, floorAt(h.x, h.z) + (moving ? Math.abs(Math.sin(h.hop)) * 0.045 : 0), h.z);
-      h.g.rotation.set(0, h.a, moving ? Math.sin(h.hop) * 0.08 : 0);
+      h.g.rotation.set(0, h.a, moving ? Math.sin(h.hop) * 0.13 : 0);
       const target = moving ? Math.sin(h.hop * 2) * 0.12 : Math.max(0, Math.sin(h.peck * 5.5)) * (Math.sin(h.peck * 0.9) > -0.2 ? 1.25 : 0);
-      const hd = h.g.userData.head; hd.rotation.x = lerp(hd.rotation.x, target, 1 - Math.exp(-dt * 18)); hd.position.y = 0.26 - hd.rotation.x * 0.06;
+      const { top, legs } = h.g.userData; top.rotation.x = lerp(top.rotation.x, target * 0.85, 1 - Math.exp(-dt * 16)); top.scale.y = moving ? 1 + Math.sin(h.hop * 2) * 0.035 : 1 + Math.sin(time * 2.2 + h.k * 9) * 0.012; legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(h.hop + i * PI) * 0.7 : 0; }); // too round to bend her neck: all of her tips over
       h.g.scale.setScalar(h.k * pop);
     }
     ducks.forEach((d, i) => {
@@ -165,7 +126,7 @@ export function makeCritters(scene, { route, free, floorAt, indoors, nest }) {
     }
   };
   return Object.assign(animate, {
-    hens: layers, eggs, lay,
+    hens: layers, flock: hens, eggs, lay,
     ready: () => layers.filter((h) => h.air < 0 && h.tired <= 0),
     lift(h) { h.air = 0; h.landed = false; h.laid = null; h.held = true; },
     take(e) { const i = eggs.indexOf(e); if (i < 0) return false; eggs.splice(i, 1); all.remove(e.g); e.g.traverse((m) => m.geometry?.dispose()); return true; },

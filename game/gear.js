@@ -58,6 +58,7 @@ const shell = (a0, a1, lo, hi, off, flare = 0) => (u, v) => { const k = u * 2 - 
 const fit = (N, k, prof) => prof.map(([a, b]) => [N.bulk ? a * 1.07 : N.slim ? a * k : a, b]);
 const collar = (prof, notch) => (u, v) => { const th = (u - .5) * TAU, n = prof.length - 1, i = min(n - 1, Math.floor(v * n)), t = v * n - i, r = lerp(prof[i][0], prof[i + 1][0], t), y = lerp(prof[i][1], prof[i + 1][1], t) - (notch ? notch(th) * v ** 1.5 : 0); return [r * sin(th), y - .03 * cos(th), r * .97 * cos(th) + .012]; };
 
+export { M, GOLD, DARK, WINE, JOINT, TAN, horn, cone, ball, edge, torso, shell, fit, collar, bareArm, shine }; // suits.js builds more sets from the same parts
 function bareArm(N, L, w = 1) { // w: how thick
   N['shoulder' + L].add(mesh(new THREE.CapsuleGeometry(.074 * w, .15, 5, 14).translate(0, -.13, 0), ARM(), 'UpperArm'), mesh(ball(0, -.27, 0, .078 * w), JOINT(), 'ElbowJoint'));
   N['elbow' + L].add(mesh(new THREE.CylinderGeometry(.066 * w, .07 * w, .24, 14).translate(0, -.13, 0), ARM(), 'Forearm'), mesh(new THREE.TorusGeometry(.069 * w, .013, 6, 18).rotateX(PI / 2).translate(0, -.11, 0), JOINT(), 'ArmRing'));

@@ -1,6 +1,7 @@
 // Two flights of steps that cling to the rim of the island: stone ones down to the crystal cave, wooden ones down to the mine.
 import * as THREE from 'three/webgpu';
 import { Builder, glowColor, lantern, crystals } from '../engine/builder.js';
+import { buildPortal } from './portal.js';
 import { S, E, GEODE_Y, MINE_Y, rng, lerp } from './layout.js';
 
 const PI = Math.PI, OUT = 0.42, N = 14; // OUT: how far from the wall one walks
@@ -61,13 +62,12 @@ export function buildStairs() {
     if (stone) {
       slab(w.to - 0.02, w.end, w.y, '#8d86a2', 0.2); b.box('stone', '#5f5878', size(2.5, 0.3, 0.7), at(0.55, 0.22, w.y - 0.33)); b.box('stone', '#7d7694', size(1.7, 0.2, 1.1), at(w.stand, -0.5, w.y - 0.1));
       for (let i = 0; i < 9; i++) b.add(new THREE.ConeGeometry(0.17 + r() * 0.12, 0.45 + r() * 0.35, 5), 'stone', i % 2 ? '#544d6c' : '#6a6286', { p: at(lerp(-0.6, 1.75, i / 8), 0.28 + r() * 0.15, w.y - 0.62), r: [PI, r() * 3, 0] });
-      // the door of the dungeon, shut for now
+      // the arch of the dungeon; the whirl in it is portal.js
       const o = -0.42, arch = (t) => at(w.stand - Math.cos(t) * 0.62, o, w.y + 1.0 + Math.sin(t) * 0.62);
       b.box('stone', '#2f2a48', size(1.2, 1.55, 0.1), at(w.stand, o - 0.12, w.y + 0.78)); for (const e of [-1, 1]) { b.box('stone', '#a49dba', size(0.24, 1.05, 0.26), at(w.stand + e * 0.62, o, w.y + 0.52)); b.box('stone', '#8d86a2', size(0.32, 0.14, 0.34), at(w.stand + e * 0.62, o, w.y + 0.07)); }
       for (let i = 0; i < 7; i++) b.limb('stone', i % 2 ? '#a49dba' : '#8d86a2', arch((i / 7) * PI), arch(((i + 1) / 7) * PI), 0.13, 0.13, { seg: 6 });
-      b.add(new THREE.OctahedronGeometry(0.13), 'glow', glowColor('#c88aff', 1.7), { p: at(w.stand, o + 0.02, w.y + 1.0), s: [0.45, 1.35, 1] });
-      const line = (p, q) => b.box('glow', glowColor('#8f5ae8', 1.3), size(Math.abs(q[0] - p[0]) + 0.035, Math.abs(q[1] - p[1]) + 0.035, 0.02), at(w.stand + (p[0] + q[0]) / 2, o - 0.05, w.y + (p[1] + q[1]) / 2));
-      line([0, 0.12], [0, 0.72]); line([-0.3, 0.45], [0.3, 0.45]); line([-0.3, 0.45], [-0.3, 0.75]); line([0.3, 0.45], [0.3, 0.75]); line([-0.18, 0.2], [0.18, 0.2]);
+      const top = at(w.stand, o + 0.02, w.y + 1.79); b.rock('stone', '#b8b0cc', 0.17, top, { s: [0.9, 1.1, 1], r: [0, 0.4, 0] }); b.add(new THREE.OctahedronGeometry(0.085), 'glow', glowColor('#8feaff', 1.6), { p: at(w.stand, o + 0.17, w.y + 1.79), s: [0.5, 1.3, 0.9] });
+      for (const e of [-1, 1]) for (const [y, h, d] of [[0.28, 0.1, 0], [0.45, 0.05, 0.035], [0.45, 0.05, -0.035], [0.62, 0.1, 0], [0.8, 0.045, 0.03], [0.8, 0.045, -0.03]]) b.box('glow', glowColor('#b978ff', 1.5), size(0.03, h, 0.02), at(w.stand + e * 0.62 + d, o + 0.135, w.y + y));
       crystals(b, at(1.75, 0.45, w.y), [-0.2, 1, 0.2], ['#7a3fd0', '#a86bf0', '#e8c8ff'], 5, 0.42, r); crystals(b, at(-0.45, 0.02, w.y), [-0.3, 1, 0], ['#2fb6d8', '#4fe0f0', '#b5fbff'], 4, 0.34, r);
     } else {
       for (let i = 0; i < 6; i++) slab(w.to + i * (w.end - w.to) / 6, w.to + (i + 0.94) * (w.end - w.to) / 6, w.y, tone[i % 3], 0.12);
@@ -90,5 +90,5 @@ export function buildStairs() {
     }
   }
   for (const [x, y, z] of HOPS.slice(1)) { b.rock('stone', '#a08a96', 0.24, [x, y - 0.13, S + 0.08], { s: [1.25, 0.55, 1.15], r: [0, x * 3, 0] }); b.ball('flat', '#6bad48', 0.15, [x - 0.05, y - 0.03, S + 0.12], { s: [1.2, 0.25, 0.9] }); }
-  return b.build('stairs');
+  const g = b.build('stairs'), [px, pz] = WAYS.cave.place(WAYS.cave.stand, -0.36); g.add(buildPortal(px, WAYS.cave.y, pz)); return g;
 }

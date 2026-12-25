@@ -2,7 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { U } from '../engine/shared.js';
 import { S, E, BURROW_Y, BEDS, bedD, clamp, lerp } from './layout.js';
-import { Builder, turn } from './critters.js';
+import { turn } from './critters.js';
+import { rabbit } from './pets.js';
 import { HOPS } from './stairs.js';
 
 const PI = Math.PI, R = Math.random, between = (a, b) => a + R() * (b - a);
@@ -10,21 +11,9 @@ export const BUNNY = { id: 'nibbles', name: 'Nibbles', a: '#fff4e6', rare: 'Unco
 export const TRUST = 5; // hearts it takes to become a friend
 const HOME = [-1.72, BURROW_Y + 0.05, S - 0.75], RIM = [-2.22, -0.34, S + 0.13], IN = [-2.22, 5.12];
 
-function model() {
-  const g = new THREE.Group(), b = new Builder(), c = '#fff4e6';
-  b.ball('flat', c, 0.24, [0, 0.2, 0], { s: [0.9, 0.85, 1.05] }); b.ball('flat', '#ffffff', 0.08, [0, 0.2, -0.26]);
-  b.ball('flat', c, 0.17, [0, 0.46, 0.12]); b.box('flat', '#f59ab0', [0.05, 0.035, 0.03], [0, 0.45, 0.285]);
-  for (const s of [-1, 1]) { b.box('flat', '#3a2230', [0.035, 0.055, 0.03], [s * 0.08, 0.5, 0.26]); b.ball('flat', c, 0.08, [s * 0.12, 0.05, 0.17], { s: [0.8, 0.6, 1.3] }); }
-  g.add(b.build());
-  const ears = [-1, 1].map((s) => { const e = new Builder(); e.box('flat', c, [0.08, 0.3, 0.05], [0, 0.14, 0]); e.box('flat', '#f7b0c0', [0.04, 0.2, 0.02], [0, 0.14, 0.03]); const m = e.build(); m.position.set(s * 0.07, 0.58, 0.08); g.add(m); return m; });
-  const q = new Builder(); q.cyl('flat', '#8f4ae0', 0.155, 0.135, 0.07, [0, 0.335, 0.075], { seg: 10 }); q.box('flat', '#a86bf0', [0.09, 0.15, 0.04], [0.05, 0.26, 0.225], { r: [0.2, 0, 0.15] }); q.ball('flat', '#ffc84a', 0.03, [0, 0.33, 0.225]); const scarf = q.build(); g.add(scarf);
-  const v = new Builder(); v.add(new THREE.ConeGeometry(0.05, 0.26, 6), 'flat', '#f58a3c', { p: [0, 0.38, 0.33], r: [0, 0, PI / 2] }); v.box('flat', '#6bad48', [0.1, 0.03, 0.05], [0.17, 0.38, 0.33]); const loot = v.build(); g.add(loot);
-  g.userData = { ears, scarf, loot }; return g;
-}
-
 // states: home, up (climbing), raid, eat, romp, flee, tired, held, leave, down, pet
 export function makeBunny({ parent, route, free, floorAt, indoors, chores }) {
-  const g = model(), events = [], q = []; parent.add(g); g.position.set(...HOME); g.rotation.y = 0.25;
+  const g = rabbit(), events = [], q = []; parent.add(g); g.position.set(...HOME); g.rotation.y = 0.25;
   const y0 = (x, z) => (bedD(x, z) < 0 ? 0.17 : floorAt(x, z));
   const o = { g, events, state: 'home', x: HOME[0], z: HOME[2], a: 0.25, wait: between(45, 90), pal: { love: 0, tame: false, stole: 0 }, hero: null, dodges: 0, dig: between(200, 360), full: 0 };
   let hop = null, speed = 0.9, plant = null, bites = 0, munch = 0, cheer = 0, tour = 0; // tour: places he still wants to see up here
@@ -58,6 +47,7 @@ export function makeBunny({ parent, route, free, floorAt, indoors, chores }) {
     scare(who) { if (!['raid', 'eat', 'romp', 'tired', 'pet'].includes(o.state)) return false; flee(who, 7); return true; },
     dodge() { if (o.pal.tame || o.dodges <= 0 || !['raid', 'eat', 'romp'].includes(o.state)) return false; o.dodges--; flee(); return true; },
     hold() { stop(); o.state = 'held'; plant = null; }, drop(x, z) { o.x = x; o.z = z; if (o.pal.tame) { o.state = 'pet'; o.wait = 3; } else leave(); },
+    cuddle(cat) { stop(); o.state = 'cuddle'; o.cat = cat; o.wait = 45; o.snug = 0; }, // stays put until the cat has had its nap here
     cheer(s = 2) { cheer = s; }, rise() { if (o.state === 'home') { bites = 1 + Math.floor(R() * 2); tour = 3 + Math.floor(R() * 2); o.dodges = R() < 0.5 ? 1 : 0; rise(); } }, leave, soon() { o.dig = Math.min(o.dig, 14); },
     update(time, dt, age) {
       g.visible = age > 2.2; const u = g.userData, tame = o.pal.tame, good = calm(), day = U.night.value < 0.75, held = o.state === 'held'; let moving = !!(hop || q.length) && !held, rear = 0;
@@ -75,6 +65,7 @@ export function makeBunny({ parent, route, free, floorAt, indoors, chores }) {
       else if (o.state === 'tired') { if ((o.wait -= dt) <= 0) { if (tame) { o.state = 'pet'; o.wait = 2; } else if (good) nextPlant(); else leave(); } }
       else if (o.state === 'leave' && !moving) { events.push('gone'); q.push([RIM[0], -0.2, RIM[2]]); sink(); }
       else if (o.state === 'down' && !moving) { o.state = 'home'; o.wait = tame ? 40 : between(90, 210); }
+      else if (o.state === 'cuddle') { const c = o.cat, by = c.lying && Math.hypot(c.x - o.x, c.z - o.z) < 0.55; if (by) o.snug = Math.min(1, o.snug + dt * 0.8); else if (o.snug > 0 || (o.wait -= dt) < 0 || !good) { o.state = 'pet'; o.wait = 2; if (o.snug > 0) cheer = 1; } }
       else if (o.state === 'pet') {
         if (!good || !day) { if (!moving) leave(); } else {
           const h = o.hero, far = Math.hypot(h.x - o.x, h.z - o.z), near = !indoors(h.x, h.z) && Math.abs(h.x) < S - 0.3 && Math.abs(h.z) < S - 0.3;
@@ -93,11 +84,11 @@ export function makeBunny({ parent, route, free, floorAt, indoors, chores }) {
         else if (o.state === 'up' || o.state === 'home') o.a = turn(o.a, o.state === 'up' ? PI : 0.25, 1 - Math.exp(-dt * 6));
         else if (['tired', 'pet'].includes(o.state) && o.hero && Math.hypot(o.hero.x - o.x, o.hero.z - o.z) < 3 && rear >= 0) o.a = turn(o.a, Math.atan2(o.hero.x - o.x, o.hero.z - o.z), 1 - Math.exp(-dt * 3));
         if (cheer > 0 && !hop) y = y0(o.x, o.z) + Math.abs(Math.sin(time * 9)) * 0.16;
-        g.position.set(o.x, y, o.z); g.rotation.set(rear < 0 ? -rear + Math.sin(time * 16) * 0.12 : rear * Math.abs(Math.sin(time * 9)) - air * 0.2, o.a, 0);
+        g.position.set(o.x, y, o.z); g.rotation.set(rear < 0 ? -rear + Math.sin(time * 16) * 0.12 : rear * Math.abs(Math.sin(time * 9)) - air * 0.2, o.a, o.state === 'cuddle' ? -0.17 * o.snug : 0);
         if (!hop && cheer <= 0 && o.out()) g.position.y = y0(o.x, o.z);
       }
       const puff = o.state === 'tired' ? 9 : 2.4; g.scale.set(1, 1 + Math.sin(time * puff) * (o.state === 'tired' ? 0.06 : 0.025) + air * 0.08, 1);
-      u.ears.forEach((e, i) => { e.rotation.z = (i ? -0.12 : 0.12) + Math.pow(Math.max(0, Math.sin(time * 0.9 + i * 0.7)), 24) * 0.5 * (i ? -1 : 1) + (o.state === 'tired' ? (i ? -0.6 : 0.6) : 0); e.rotation.x = -0.15 - air * 0.7; });
+      u.ears.forEach((e, i) => { e.rotation.z = (i ? -0.12 : 0.12) + Math.pow(Math.max(0, Math.sin(time * 0.9 + i * 0.7)), 24) * 0.5 * (i ? -1 : 1) + (o.state === 'tired' ? (i ? -0.6 : 0.6) : 0); e.rotation.x = -0.32 - air * 0.75; }); u.hind.forEach((l) => { l.rotation.x = air * 1.05 - (hop && !air ? 0.2 : 0); }); u.fore.forEach((l, i) => { l.rotation.x = held ? -0.7 : air * -0.95 - (rear > 0 ? rear * (1.2 + Math.sin(time * 14 + i * PI) * 0.5) : rear < 0 ? 0.5 + Math.sin(time * 16 + i * PI) * 0.6 : 0); }); u.head.position.y = 0.405 + Math.sin(time * 2.4) * 0.004; u.head.rotation.x = air * 0.18 + (['eat', 'romp'].includes(o.state) && !hop ? 0.25 + Math.sin(time * 14) * 0.05 : 0); { const n = o.state === 'cuddle' ? o.snug : 0; u.head.rotation.z = -0.3 * n; if (n) { u.head.rotation.x += 0.3 * n; u.head.position.y -= 0.05 * n; u.ears.forEach((e, i) => { e.rotation.x -= 0.75 * n; e.rotation.z += (i ? -0.3 : 0.3) * n; }); } }
     },
   });
   return o;

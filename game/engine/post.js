@@ -39,7 +39,9 @@ export function createPost(renderer, scene, camera, sun) {
     return mix(float(1), shadowTex.sample(c.xy).compare(c.z).r, inside);
   };
 
-  const main = Fn(() => {
+  // low: the light picture. Fewer samples everywhere, and no bloom
+  const build = (low) => Fn(() => {
+    const WALKS = low ? 7 : STEPS, TAPS = low ? 6 : 20, RING = low ? 6 : 12;
     const at = uv();
     const px = vec2(1).div(cam.size);
     const base = tColor.sample(at).toVar();
@@ -72,12 +74,12 @@ export function createPost(renderer, scene, camera, sun) {
       }
       // --- ambient occlusion: a fixed ring of taps, so nothing crawls or needs blurring
       const occ = float(0).toVar();
-      for (let i = 0; i < 12; i++) {
-        const r = i % 2 ? 0.62 : 0.24, a = i * 0.5236 + 0.2, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+      for (let i = 0; i < RING; i++) {
+        const r = i % 2 ? 0.62 : 0.24, a = i * (Math.PI * 2 / RING) + 0.2, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
         const o = at.add(vec2(dx, -dy).div(cam.half.mul(2)));
         const dz = depth.sub(tDepth.sample(o).r).mul(range).toVar();
         const v = vec3(dx, dy, dz);
-        occ.addAssign(max(dot(nrm.xyz, v).div(length(v)).sub(0.16), 0).mul(smoothstep(r * 3.2, r * 1.2, abs(dz))));
+        occ.addAssign(max(dot(nrm.xyz, v).div(length(v)).sub(0.16), 0).mul(12 / RING).mul(smoothstep(r * 3.2, r * 1.2, abs(dz))));
       }
       const ao = clamp(occ.mul(0.32), 0, 0.66).mul(mix(float(0.4), float(1), step(0.05, nrm.w))).mul(smoothstep(1.5, 0.9, max(base.r, base.g)));
 
@@ -101,9 +103,9 @@ export function createPost(renderer, scene, camera, sun) {
 
       // the block's soft shadow, and the light that gets past it
       const hit = float(0).toVar();
-      for (let i = 0; i < 20; i++) {
-        const k = i * 2.39996, r = Math.sqrt((i + 0.5) / 20) * 0.95;
-        hit.addAssign(lit(p.add(vec3(Math.cos(k) * r, 0, Math.sin(k) * r))).mul(1 / 20));
+      for (let i = 0; i < TAPS; i++) {
+        const k = i * 2.39996, r = Math.sqrt((i + 0.5) / TAPS) * 0.95;
+        hit.addAssign(lit(p.add(vec3(Math.cos(k) * r, 0, Math.sin(k) * r))).mul(1 / TAPS));
       }
       const q = open(across(p), along(p)).toVar();
       const key = hit.mul(U.show).mul(U.beam).mul(spot(q)).mul(gaps(q).mul(0.85).add(0.15));
@@ -125,9 +127,9 @@ export function createPost(renderer, scene, camera, sun) {
     const air = float(0).toVar();
     If(off.lessThan(REACH).and(U.show.greaterThan(0.001)), () => {
       const half = min(sqrt(float(REACH * REACH).sub(off.mul(off))).div(sqrt(ff)), 13).toVar();
-      const from = mid.sub(half).toVar(), leg = max(min(mid.add(half), reach).sub(from), 0).div(STEPS).toVar();
-      Loop(STEPS, ({ i }) => {
-        const p = origin.add(cam.fwd.mul(from.add(leg.mul(float(i).add(0.5))))).toVar();
+      const from = mid.sub(half).toVar(), leg = max(min(mid.add(half), reach).sub(from), 0).div(WALKS).toVar();
+      Loop(WALKS, ({ i }) => {
+        const p = origin.add(cam.fwd.mul(from.add(leg.mul(float(i).add(low ? dither : 0.5))))).toVar();
         const h = along(p).toVar(), q = open(across(p), h).toVar();
         const turn = float(i).mul(2.39996); // each sample looks a little to another side, which softens the shadows in the air
         const thick = inside(6, 32, h).mul(smoothstep(U.floor.sub(0.5), U.floor.add(2.5), p.y).mul(0.65).add(0.35)); // thins out towards the lamp and near the floor
@@ -138,7 +140,7 @@ export function createPost(renderer, scene, camera, sun) {
     const ray = float(1).sub(exp(air.mul(-0.24))).toVar(); // bright rays level off instead of burning out
     c.addAssign(mix(vec3(U.rayDim), vec3(U.rayLit), ray).mul(ray).mul(mix(float(0.2), float(0.3), isBg)).mul(U.show).mul(U.beam).mul(step(U.cut, 0.5)));
 
-    c.addAssign(glow.rgb.mul(U.veil.oneMinus()));
+    if (!low) c.addAssign(glow.rgb.mul(U.veil.oneMinus()));
 
     // --- grade: soft shoulder, a touch of saturation, vignette, then a fine ordered dither
     c.assign(c.mul(1.13).div(c.mul(0.13).add(1)).mul(1.06));
@@ -157,29 +159,30 @@ export function createPost(renderer, scene, camera, sun) {
       c.mulAssign(alpha.mul(only.oneMinus()));
     }).Else(() => { alpha.assign(1); });
     return vec4(c.add(dither.sub(0.5).mul(0.0012)).mul(step(0.001, alpha)), alpha);
-  });
+  })();
 
-  const pipeline = new THREE.RenderPipeline(renderer, main()); let smooth = null;
+  const pipeline = new THREE.RenderPipeline(renderer, build(false)); let smooth = null, light = null;
   return {
     pipeline,
     // list: groups or meshes, null for nothing; cards that face the camera are left out
     mark(list) { maskScene.clear(); marked = []; for (const o of list || []) o.traverse((m) => { if (!m.isMesh || m.geometry.isInstancedBufferGeometry) return; const c = new THREE.Mesh(m.geometry, white); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; c.frustumCulled = false; maskScene.add(c); marked.push([c, m]); }); },
     set rim(k) { rim.value = k; }, get rim() { return rim.value; },
-    render(fine = false) {
+    render(fine = false) { // false: pixel art, true: sharp, 2: the light picture
       if (rim.value > 0.001) {
         renderer.getDrawingBufferSize(cam.size.value); if (maskRT.width !== cam.size.value.x || maskRT.height !== cam.size.value.y) maskRT.setSize(cam.size.value.x, cam.size.value.y);
         for (const [c, m] of marked) { let on = true; for (let p = m; p; p = p.parent) if (!p.visible) on = false; c.visible = on; m.updateWorldMatrix(true, false); c.matrixWorld.copy(m.matrixWorld); }
         renderer.setRenderTarget(maskRT); renderer.render(maskScene, camera); renderer.setRenderTarget(null);
       }
       hd.value = fine ? 1 : 0;
-      if (fine && !smooth) { smooth = new THREE.RenderPipeline(renderer, fxaa(renderOutput(main()))); smooth.outputColorTransform = false; }
+      if (fine === 2 && !light) { light = new THREE.RenderPipeline(renderer, fxaa(renderOutput(build(true)))); light.outputColorTransform = false; }
+      if (fine === true && !smooth) { smooth = new THREE.RenderPipeline(renderer, fxaa(renderOutput(build(false)))); smooth.outputColorTransform = false; }
       const e = camera.matrixWorld.elements;
       cam.right.value.set(e[0], e[1], e[2]); cam.up.value.set(e[4], e[5], e[6]); cam.fwd.value.set(-e[8], -e[9], -e[10]);
       cam.pos.value.setFromMatrixPosition(camera.matrixWorld);
       cam.half.value.set((camera.right - camera.left) / 2 / camera.zoom, (camera.top - camera.bottom) / 2 / camera.zoom);
       renderer.getDrawingBufferSize(cam.size.value);
       if (sun.shadow.map) shadowTex.value = sun.shadow.map.depthTexture;
-      (fine ? smooth : pipeline).render();
+      (fine === 2 ? light : fine ? smooth : pipeline).render();
     },
   };
 }

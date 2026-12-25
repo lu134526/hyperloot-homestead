@@ -1,5 +1,6 @@
 // The cottage: a burrow under a grassy hill with a round door, and a room to live in. When somebody is inside, the hill
 // lifts off and the walls towards the viewer sink.
+import { growSakura } from './sakura.js';
 import * as THREE from 'three/webgpu';
 import { Builder, glowColor, lantern, crystals } from '../engine/builder.js';
 import { Leaves, Sprites, turf, soil } from '../engine/foliage.js';
@@ -73,16 +74,14 @@ export function buildHouse(sheet, art) {
   const port = (p, face, q) => { b.m.makeRotationY(face).setPosition(...p); b.cyl('stone', brick[1], q + 0.12, q + 0.12, 0.46, [0, 0, 0], { r: [PI / 2, 0, 0], seg: 16 }); b.cyl('glow', glowColor('#ffc766', 1.55), q, q, 0.48, [0, 0, 0], { r: [PI / 2, 0, 0], seg: 16 }); round(b, CREAM, q, 0.035, [0, 0, 0.24], 0); b.box('wood', CREAM, [0.045, q * 2, 0.05], [0, 0, 0.245]); b.box('wood', CREAM, [q * 2, 0.045, 0.05], [0, 0, 0.245]); b.m.identity(); };
   port([2.53, 1.42, 1.05], PI / 2, 0.27); port([-2.5, 1.42, 0.35], -PI / 2, 0.27); for (const s of [-1, 1]) port([s * 1.05, 1.42, -1.94], PI, 0.29);
   const cx = 1.45, cz = -0.85; for (let i = 0; i < 5; i++) b.box('stone', brick[i % 4], [0.5 + (i === 4 ? 0.14 : 0), i === 4 ? 0.12 : 0.27, 0.5 + (i === 4 ? 0.14 : 0)], [cx, 3.18 + i * 0.26, cz]); for (const s of [-1, 1]) b.cyl('flat', '#c4694a', 0.1, 0.08, 0.22, [cx + s * 0.12, 4.42, cz], { seg: 8 });
-  { const tx = -0.95, tz = -0.5, y = hill(tx, tz) - 0.05, L = (a, c, r0, r1, seg = 7) => b.limb('bark', '#8a6248', [tx + a[0], y + a[1], tz + a[2]], [tx + c[0], y + c[1], tz + c[2]], r0, r1, { seg });
-    L([0, -0.1, 0], [0.1, 0.45, 0.03], 0.24, 0.17); L([0.1, 0.42, 0.03], [-0.02, 0.95, 0], 0.17, 0.13); for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.4; L([Math.cos(a) * 0.1, 0.12, Math.sin(a) * 0.1], [Math.cos(a) * 0.46, -0.14, Math.sin(a) * 0.46], 0.09, 0.03, 5); }
-    for (const [x, h, z, s] of [[0, 1.75, 0, 0.7], [-0.78, 1.42, 0.12, 0.55], [0.8, 1.48, 0.1, 0.58], [0.1, 1.42, 0.68, 0.52], [-0.15, 1.45, -0.66, 0.52], [0.1, 2.15, 0, 0.5], [1.25, 1.3, -0.15, 0.36], [-1.2, 1.25, -0.1, 0.34]]) { L([0, 0.85, 0], [x * 0.75, h - 0.22, z * 0.75], 0.08, 0.04, 5); b.ball('flat', '#357a45', s * 0.62, [tx + x, y + h, tz + z], { s: [1, 0.8, 1] }); const o = { ramp: RAMP.bush, size: 0.38, density: 105, delay: 2.1 + h * 0.2, tone: (h - 1.6) * 0.09 }; rg.leaves.blob([tx + x + HOUSE.x, y + h, tz + z + HOUSE.z], [s, s * 0.72, s], o); rg.leaves.blob([tx + x + HOUSE.x, y + h, tz + z + HOUSE.z], [s * 0.76, s * 0.55, s * 0.76], { ...o, density: 80, tone: -0.2 }); } }
+  growSakura(b, rg.leaves, hill, Z);
   const roof = finish(b, rg, 'hill');
 
   // ---------------------------------------------------------------- floor, steps and everything in the room
   const q = new Builder();
   q.box('stone', STONE, [W - 0.02, F + 0.44, D + 0.04], [0, F / 2 - 0.23, 0]);
   // barrel and firewood beside the hill
-  q.cyl('wood', '#a86f48', 0.23, 0.23, 0.62, [2.83, 0.28, 1.53], { seg: 10, turn: true }); for (const h of [0.42, 0.14]) q.cyl('flat', '#5a5468', 0.25, 0.25, 0.06, [2.83, h, 1.53], { seg: 10 }); q.cyl('flat', '#3f9fb8', 0.19, 0.19, 0.02, [2.83, 0.6, 1.53], { seg: 10 });
+  q.cyl('wood', '#a86f48', 0.23, 0.23, 0.62, [3.0, 0.28, 0.7], { seg: 10, turn: true }); for (const h of [0.42, 0.14]) q.cyl('flat', '#5a5468', 0.25, 0.25, 0.06, [3.0, h, 0.7], { seg: 10 }); q.cyl('flat', '#3f9fb8', 0.19, 0.19, 0.02, [3.0, 0.6, 0.7], { seg: 10 });
   for (let i = 0; i < 3; i++) for (let j = 0; j < 6 - i; j++) { const p = [3.0, 0.1 + i * 0.17, -1.3 + j * 0.2 + i * 0.1]; q.cyl('bark', '#9a6848', 0.1, 0.1, 0.42, p, { r: [0, 0, PI / 2], seg: 7 }); q.cyl('flat', r() > 0.5 ? '#ecc792' : '#dcb07c', 0.078, 0.078, 0.44, p, { r: [0, 0, PI / 2], seg: 7 }); }
   for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) { const a = -Z + T + (i + 0.5) * ((D - 2 * T) / 12), l = (W - 2 * T) / 3; q.box('wood', ['#a8714a', '#b87f54', '#9c6743', '#b07850'][Math.floor(r() * 4)], [l - 0.02, 0.04, (D - 2 * T) / 12 - 0.015], [-X + T + (j + 0.5) * l, F - 0.005 + r() * 0.004, a]); }
   q.box('stone', '#b5adb4', [doorW, 0.05, T + 0.04], [dx, F, Z - T / 2]);

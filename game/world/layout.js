@@ -15,7 +15,7 @@ export function hillY(x, z) { // height of the turf there; 0 beside the hill
   return k <= 0 ? 0 : HILL.h * Math.sqrt(k);
 }
 export const OAK = { x: 3.15, z: -2.9 };
-export const CHERRY = { x: -3.75, z: 1.35 };
+export const CHERRY = { x: -2.65, z: -2.65 }; // on top of the hill over the house
 export const BEDS = [
   { x: -4.25, z: 4.2, w: 1.0, d: 1.5 },
   { x: -2.9, z: 4.2, w: 1.0, d: 1.5 },

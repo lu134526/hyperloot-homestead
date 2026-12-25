@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  uniform, vec2, vec3, vec4, float, Fn, attribute, cameraWorldMatrix, cameraPosition, positionGeometry, sin, cos, mrt, texture, screenCoordinate,
+  uniform, uniformArray, vec2, vec3, vec4, float, Fn, attribute, cameraWorldMatrix, cameraPosition, positionGeometry, sin, cos, mrt, texture, screenCoordinate,
   transformNormalToView, floor, fract, mix, clamp, smoothstep, varying, positionWorld, normalWorld, length, step, abs, max,
 } from 'three/tsl';
 import { H, rng } from './util.js';
@@ -12,6 +12,7 @@ export const U = {
   sunRight: uniform(new THREE.Vector3(1, 0, 0)),
   sunUp: uniform(new THREE.Vector3(0, 0, 1)),
   hero: uniform(new THREE.Vector3(99, 0, 99)), // where somebody stands: grass gives way there
+  seen: uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(999, 999, 0, 0)), 'vec4'), // what the lawn must not hide: x, z, half its width, how high the grass may stand there
   px: uniform(0.05),     // world size of one screen pixel
   grow: uniform(99),     // seconds since the intro started
   floor: uniform(-H - STUDIO.hover.gap), // height of the studio floor. The block stays where it is; the floor and the camera sink and rise.

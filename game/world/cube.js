@@ -3,6 +3,7 @@ import { glowColor, lantern, crystals } from '../engine/builder.js';
 import { block } from '../engine/block.js';
 import { RAMP, SPRITE, sideTexture } from './textures.js';
 import { buildStairs, wayAt } from './stairs.js';
+import { buildBuried } from './buried.js';
 import { S, height, pondD, POOL_Y, BURROW_Y, GEODE_Y, MINE_Y } from './layout.js';
 
 const PI = Math.PI;
@@ -49,11 +50,8 @@ export function buildCube(ground, leaves, sprites) {
 
   // --- geode
   b.m.makeTranslation(0, GEODE_Y + 4.35, 0);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * PI * 2, x = 0.5 + Math.cos(a) * 1.05, y = -4.35 + Math.sin(a) * 0.85;
-    crystals(b, [-S + 0.75 + r() * 0.5, y, x], [-0.7, -Math.sin(a), -Math.cos(a)], ['#7a3fd0', '#a86bf0', '#e8c8ff'], 5, 0.8, r);
-  }
-  crystals(b, [-S + 1.5, -4.4, 0.5], [-1, 0.1, 0], ['#8a4ae0', '#c08aff', '#f4e0ff'], 7, 0.9, r);
+  // short ones along the wall of the hollow only: the arch of the dungeon stands in the middle
+  for (const [a, k] of [[0.05, 0.5], [0.5, 0.42], [-0.45, 0.42], [2.65, 0.42], [3.1, 0.5], [3.6, 0.42], [1.05, 0.3], [2.1, 0.3]]) crystals(b, [-S + 0.45 + r() * 0.15, -4.35 + Math.sin(a) * 1.08, 0.5 + Math.cos(a) * 1.36], [-1, -Math.sin(a) * 0.25, -Math.cos(a) * 0.12], ['#7a3fd0', '#a86bf0', '#e8c8ff'], 4, k, r);
 
   // --- mine: timber frame, rails and a cart of gold
   b.m.identity();
@@ -72,5 +70,5 @@ export function buildCube(ground, leaves, sprites) {
   for (let i = 0; i < 9; i++) b.rock(i % 3 ? 'flat' : 'glow', i % 3 ? '#f0b83c' : glowColor('#ffd060', 1.3), 0.14, [mx + (r() - 0.5) * 0.5, my + 0.8 + r() * 0.1, mz + 0.35 + (r() - 0.5) * 0.55], { r: [r() * 3, r() * 3, 0] });
   lantern(b, [mx, my + 1.82, mz - 0.12]);
 
-  const g = finish(); g.add(buildStairs()); return g;
+  const g = finish(); g.add(buildStairs(), buildBuried()); return g;
 }

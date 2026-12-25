@@ -80,7 +80,9 @@ export function grass({ ground: groundTex, height, bare, tone = [[0.86, 0.93, 0.
   const geo = cards(n, { iPos: [pos, 3], iData: [data, 4], iCut: [new Float32Array(n).fill(1), 1] });
   const iPos = attribute('iPos', 'vec3'), d = attribute('iData', 'vec4');
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
-  const q = positionGeometry, h = d.x.mul(pop(d.w)).mul(attribute('iCut', 'float')).mul(smoothstep(0.12, 0.62, iPos.xz.sub(U.hero.xz).length()).mul(0.68).add(0.32)); // iCut: 1 full height, less when mown
+  // it bows before eggs and animals, on the side of the camera: the farther in front of them, the higher it may stand
+  const back = camBack().xz.normalize(), bow = (h) => { for (let i = 0; i < 12; i++) { const s = U.seen.element(i), to = iPos.xz.sub(s.xy), f = to.dot(back), l = to.x.mul(back.y).sub(to.y.mul(back.x)).abs(), k = smoothstep(s.z.add(0.2), s.z, l).mul(smoothstep(s.z.negate().sub(0.12), s.z.mul(-0.6), f)); h = mix(h, h.min(f.sub(s.z).max(0).mul(0.3).add(s.w)), k); } return h; };
+  const q = positionGeometry, h = bow(d.x.mul(pop(d.w)).mul(attribute('iCut', 'float')).mul(smoothstep(0.12, 0.62, iPos.xz.sub(U.hero.xz).length()).mul(0.68).add(0.32))); // iCut: 1 full height, less when mown
   const bend = wind(iPos).mul(q.y.add(0.5)).mul(0.1);
   m.positionNode = snap(iPos).add(camRight().mul(q.x.mul(d.x.add(0.08)).add(bend))).add(vec3(0, q.y.add(0.5).mul(h).mul(1.25), 0));
   const bladeMap = grassTexture(), at = vec2(uv().x.add(varying(d.y)).div(4), uv().y);

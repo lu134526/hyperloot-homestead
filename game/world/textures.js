@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { make, hex, mix, mul, SURFACE, spriteAtlas, stem, disc } from '../engine/textures.js';
+import { BURIED } from './buried.js';
 import { S, H, TEXEL, OAK, rng, hash2, noise, fbm, clamp, smooth, pondD, pathD, houseD, bedD } from './layout.js';
 
 // ---------------------------------------------------------------- lawn, seen from above
@@ -41,19 +42,7 @@ const earth = ['#5a3a42', '#6f4748', '#85564f', '#9a6a58'].map(hex);
 const brick = ['#4d4768', '#625b80', '#777097', '#8f88ae', '#aaa3c4'].map(hex);
 const night = ['#211d3c', '#2d2850', '#3b3566', '#4c457e'].map(hex);
 const GOLD = ['#8a5a28', '#e0a13a', '#ffd86a'].map(hex), TEAL = ['#2f6a72', '#4f9a96'].map(hex);
-// what has been lost down there, one letter for every pixel
-const INK = { k: '#1d1830', b: '#7a4a36', B: '#a26a45', g: '#e0a13a', y: '#ffe07a', w: '#e8e0d0', s: '#a8a0b8', c: '#4fe0f0', v: '#a86bf0', V: '#e8c8ff', r: '#e0483a', p: '#ff9a82' };
-const LOST = {
-  chest: ['.kkkkkkkk.', 'kBBBggBBBk', 'kBBBggBBBk', 'kgggyygggk', 'kbbbyybbbk', 'kbbbggbbbk', 'kbbbbbbbbk', '.kkkkkkkk.'],
-  sword: ['......kk', '.....kwk', '....kwsk', 'kk.kwsk.', 'kgkwsk..', '.kgsk...', '..kgk...', '.kbkgk..', 'kbk.kk..', 'kk......'],
-  skull: ['.kkkkk.', 'kwwwwwk', 'kwkwkwk', 'kwwwwwk', '.kwswk.', '.kkkkk.'],
-  potion: ['..kkk..', '..kBk..', '..ksk..', '.krrrk.', 'krrprrk', 'krprrrk', '.kkkkk.'],
-  coins: ['..kk....', '.kyyk...', '.kggkkk.', 'kkkkyyyk', 'kyykgggk', 'kggkkkkk', '.kk.....'],
-  gem: ['.kkkkk.', 'kVvvvVk', 'kvVvVvk', '.kvVvk.', '..kvk..', '...k...'],
-};
 const RUNES = ['101111101', '010111010', '110011110', '011010110', '111010111'];
-const HOLES = [[-1.35, 1.45, -2.9, -1.2], [-2.5, 1.7, -3.5, -1.1], [1, 1.2, -3.8, -1.3], [0.5, 1.8, -3.8, -1.1]]; // the hollow in each side: centre, half width, floor, top
-
 export function sideTexture(face) {
   const W = S * 2 * TEXEL, HH = H * TEXEL, r = rng(100 + face * 17), at = (i) => face * W + i; // counted all the way round, so that everything lines up at the corners
   const wave = (i) => { const a = (at(i) / (W * 4)) * Math.PI * 2; return Math.sin(a * 3 + 1) * 2.4 + Math.sin(a * 8) * 1.4 + Math.sin(a * 17 + 2) * 0.8; };
@@ -70,21 +59,15 @@ export function sideTexture(face) {
         const row = Math.floor((y - TOP) / 4), q = (y - TOP) % 4, u = p + (row % 2 ? 4 : 0), n = Math.floor(u / 9), e = ((u % 9) + 9) % 9, k = hash2(n, row + 60);
         if (q === 3 || e === 8) c = brick[0];
         else { let t = 1 + Math.floor(k * 2.4); if (q === 0) t++; if (e === 7) t--; c = k > 0.9 ? TEAL[q ? 0 : 1] : brick[clamp(t, 1, 4)]; if (h > 0.93) c = mul(c, 0.84); }
-        if (row === 2) { const g = Math.floor(p / 7), s = ((p % 7) + 7) % 7; c = q === 3 ? brick[0] : brick[1]; if (s > 1 && s < 5 && q < 3 && RUNES[Math.floor(hash2(g, 5) * 5)][q * 3 + s - 2] === '1') c = GOLD[hash2(g, 9) > 0.35 ? 1 : 0]; } // a band of runes
+        if (row === 2) { const g = Math.floor(p / 7), s = ((p % 7) + 7) % 7; c = q === 3 ? brick[0] : brick[1]; if (s > 1 && s < 5 && q < 3 && RUNES[Math.floor(hash2(g, 5) * 5)][q * 3 + s - 2] === '1') c = hash2(g, 9) > 0.8 ? mul(GOLD[0], 0.9) : mul(brick[0], 0.7); } // a band of runes, cut into the stone; some still hold a little gold
       } else if (y < LOW) { const [gap, id] = cells(p, y, 7, 5, 3); c = gap < 0.9 ? earth[0] : earth[clamp(1 + Math.floor(id * 2.7 + (h > 0.9 ? 0.5 : 0)), 1, 3)]; if (y > TOP) c = mul(c, 0.86); }
       else { const [gap, id] = cells(p, y, 6, 15, 8); c = gap < 0.8 ? night[0] : night[clamp(1 + Math.floor(id * 2.6), 1, 3)]; if (h > 0.96) c = mul(c, 1.2); if (y === LOW) c = night[0]; }
       set(i, j, c);
     }
-    // veins of crystal in the dark rock
-    for (let k = 0; k < 5; k++) { let x = r() * W, y = 47 + r() * 8; const pal = (k % 2 ? ['#2a7f9c', '#4fe0f0', '#d8fbff'] : ['#6a35b8', '#a86bf0', '#ecd4ff']).map(hex), way = r() > 0.5 ? 1 : -1; for (let s = 0; s < 13 + r() * 12; s++) { set(x, y, pal[1]); set(x, y + 1, pal[0]); if (r() > 0.72) { set(x, y - 1, pal[2]); set(x + 1, y - 1, pal[1]); } x += way; y += r() > 0.6 ? 1 : r() > 0.7 ? -1 : 0; } }
-    // nuggets
-    for (let k = 0; k < 13; k++) { const x = r() * W, y = 44 + r() * (HH - 48); set(x, y, GOLD[2]); set(x + 1, y, GOLD[1]); set(x, y + 1, GOLD[1]); set(x + 1, y + 1, GOLD[0]); }
-    // lost things, clear of the hollow
-    const [hs, hw, h0, h1] = HOLES[face], taken = []; let n = 0;
-    for (let t = 0; t < 200 && n < 6; t++) {
-      const name = Object.keys(LOST)[(n + face * 2) % 6], art = LOST[name], w = art[0].length, x = Math.floor(6 + r() * (W - 12 - w)), y = Math.floor(12 + r() * (HH - 16 - art.length)), s = (x + w / 2) / TEXEL - S, d = -(y + art.length / 2) / TEXEL;
-      if ((Math.abs(s - hs) < hw + 0.5 && d > h0 - 0.4 && d < h1 + 0.4) || taken.some((q) => Math.abs(q - x) < 20)) continue; taken.push(x); n++;
-      art.forEach((line, v) => [...line].forEach((l, u) => { if (l !== '.') set(x + u, y + v, hex(INK[l])); }));
+    // the hollows that the lost things lie in (buried.js): dark inside, with a lighter edge of loose earth
+    for (const [what, f, s, d, , k] of BURIED) if (f === face) {
+      const cx = (s + S) * TEXEL, cy = -d * TEXEL, a = (what === 'chest' ? 8 : what === 'sword' ? 8.5 : 5.2) * k, b = (what === 'sword' ? 7 : 5) * k;
+      for (let j = Math.floor(cy - b * 1.6); j <= cy + b * 1.6; j++) for (let i = Math.floor(cx - a * 1.6); i <= cx + a * 1.6; i++) { if (i < 0 || j < 9 || i >= W || j >= HH) continue; const q = Math.hypot((i + 0.5 - cx) / a, (j + 0.5 - cy) / b) + (noise(i * 0.45 + face * 9, j * 0.45) - 0.5) * 0.7; if (q < 0.95) set(i, j, q < 0.6 ? hex('#1d1526') : hex('#2c1f2e')); else if (q < 1.2) set(i, j, d < -2.6 ? night[2] : earth[hash2(i, j) > 0.5 ? 1 : 0]); }
     }
     // roots
     for (let k = 0; k < 9; k++) { let x = r() * W, y = 6; const len = 7 + r() * 13; for (let s = 0; s < len; s++) { set(x, y, hex('#b88a70')); set(x + 1, y, hex('#5a3a42')); y++; if (r() > 0.55) x += r() > 0.5 ? 1 : -1; } }
