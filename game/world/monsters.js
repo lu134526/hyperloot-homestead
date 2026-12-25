@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { glowColor } from '../engine/builder.js';
 import { Builder } from './critters.js';
 
-const { sin, cos, abs, PI } = Math, TAU = PI * 2, lit = glowColor;
+const { sin, cos, abs, max, PI } = Math, TAU = PI * 2, lit = glowColor;
 // foe: the family, see FOES in weapons.js ('any': another one every visit, 'two': changes at half its HP);  tier 1 to 3, as with the weapons;  from: where the idea comes from
 export const MONSTERS = [
   { id: 'rugrat', name: 'Rug Rat', foe: 'beast', tier: 1, text: 'Comes in packs and pulls the rug' },
@@ -48,9 +48,9 @@ export const monster = (id) => [...MONSTERS, ...BOSSES, ...SPECIAL].find((m) => 
 
 // a figure out of parts that can move
 function rig() {
-  const g = new THREE.Group(), parts = {};
-  const part = (name, x, y, z, make, to = g) => { const b = new Builder(); make(b); const m = b.build(name); m.position.set(x, y, z); to.add(m); parts[name] = m; return m; };
-  return { g, parts, part, end(pose) { g.userData.pose = (t) => pose(t, parts); g.userData.pose(0); return g; } };
+  const g = new THREE.Group(), all = new THREE.Group(), parts = { all }, base = []; g.add(all); // all: everything together, for moves of the whole body
+  const part = (name, x, y, z, make, to = all) => { const b = new Builder(); make(b); const m = b.build(name); m.position.set(x, y, z); to.add(m); parts[name] = m; return m; };
+  return { g, parts, part, end(pose, act) { if (act) for (const o of Object.values(parts)) base.push([o, o.position.clone(), o.rotation.clone(), o.scale.clone()]); g.userData.pose = (t) => { for (const [o, p, r, s] of base) { o.position.copy(p); o.rotation.copy(r); o.scale.copy(s); } pose(t, parts); }; if (act) g.userData.act = (name, k, t, rage) => act(name, k, parts, t, rage); g.userData.pose(0); return g; } };
 }
 // pixel art made solid: rows of letters, one box per letter; pal: letter to colour, a leading * makes it glow
 function pixels(b, rows, pal, u, [x, y, z], d = u, round = 0) {
@@ -60,6 +60,8 @@ function pixels(b, rows, pal, u, [x, y, z], d = u, round = 0) {
 const cone = (b, c, r, h, p, rot = [0, 0, 0], seg = 5, mat = 'flat') => b.add(new THREE.ConeGeometry(r, h, seg), mat, c, { p, r: rot });
 const ring = (b, c, r, w, p, rot = [0, 0, 0], mat = 'flat', seg = 14) => b.add(new THREE.TorusGeometry(r, w, 5, seg), mat, c, { p, r: rot });
 const pair = (f) => { f(1); f(-1); };
+const lerp2 = (a, b, k) => a + (b - a) * k, ease = (x, a, b) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, up = (k) => ease(k, 0, .18) * (1 - ease(k, .82, 1)), bump = (k, at, w) => { const x = 1 - Math.abs(k - at) / w; return x > 0 ? x * x * (3 - 2 * x) : 0; }; // for the moves of the bosses
+const angry = (p, t, rage) => { if (rage) p.all.position.y += abs(sin(t * 7)) * .03; }, shout = (p, k, w) => { p.all.scale.set(1 + .1 * w, 1 + .12 * w, 1 + .1 * w); p.all.rotation.z = sin(k * 60) * .04 * w; if (p.head) p.head.rotation.x -= .35 * w; if (p.armL && p.armR) { p.armL.rotation.z += .5 * w; p.armR.rotation.z -= .5 * w; } };
 const eye = (b, x, y, z, r, c = '#fff8e0', k = 1.6) => b.ball('glow', lit(c, k), r, [x, y, z], { s: [1, 1, .6] });
 
 const MAKE = {
@@ -216,7 +218,12 @@ const MAKE = {
       if (head === 'wizard') { b.box('flat', '#f0c8a0', [.66, .42, .5], [0, .26, 0]); b.box('flat', '#ffffff', [.6, .22, .16], [0, .04, .24]); b.box('flat', '#ffffff', [.38, .18, .14], [0, -.12, .25]); b.box('flat', c, [1, .08, .84], [0, .5, 0]); b.box('flat', c, [.6, .22, .5], [0, .64, 0]); b.box('flat', c, [.42, .2, .36], [.04, .84, -.02]); b.box('flat', c, [.22, .2, .2], [.12, 1.02, -.06]); for (const [x, y] of [[-.18, .64], [.14, .7], [.06, .86]]) b.box('glow', lit('#ffe07a', 1.5), [.07, .07, .02], [x, y, y > .8 ? .17 : .26], { r: [0, 0, PI / 4] }); }
       pixels(b, ['.###### ######', '.#wwkk# #wwkk#', '##wwkk###wwkk#', '#.wwkk# #wwkk#', '#.###### #####'].map((r) => r.replace(/ /g, '.')), { '#': H.frame, w: '#ffffff', k: '#16131c' }, .068, [-.02, .19, .33], .075); // the glasses
     }, top);
-    return R.end((t, p) => { const q = sin(t * 2.6); p.body.position.y = .7 + q * .015; p.head.rotation.set(0, sin(t * .9) * .16, sin(t * 1.3) * .05); p.armL.rotation.x = q * .1; p.armR.rotation.x = -q * .1; });
+    return R.end((t, p) => { const q = sin(t * 2.6); p.body.position.y = .7 + q * .015; p.head.rotation.set(0, sin(t * .9) * .16, sin(t * 1.3) * .05); p.armL.rotation.x = q * .1; p.armR.rotation.x = -q * .1; }, (name, k, p, t, rage) => { const w = up(k); angry(p, t, rage);
+      if (name === 'slam') { const a = ease(k, 0, .42) * (1 - ease(k, .46, .55)), b = bump(k, .6, .2); p.armR.rotation.x = p.armL.rotation.x = -a * 2.3 + b * .5; p.all.position.y += bump(k, .42, .16) * .5; p.all.scale.y = 1 + a * .08 - b * .16; p.body.rotation.x = -a * .25 + b * .4; }
+      else if (name === 'sold') { p.armR.rotation.x = -1.7 * w + [.15, .33, .51].reduce((n, at) => n + bump(k, at, .08), 0) * 1.5; p.armL.rotation.x = -.9 * w; p.armL.rotation.z = .5 * w; p.head.rotation.y = sin(k * PI * 6) * .5 * w; }
+      else if (name === 'glasses') { const a = ease(k, 0, .4) * (1 - ease(k, .44, .5)), b = ease(k, .46, .5) * (1 - ease(k, .82, 1)); p.head.rotation.set(-a * .3 + b * .12, 0, 0); p.head.position.z += -a * .15 + b * .3; p.head.scale.setScalar(1 + a * .12 + b * (.1 + sin(k * 90) * .04)); p.armL.rotation.z = .5 * w; p.armR.rotation.z = -.5 * w; }
+      else if (name === 'laugh') { p.head.rotation.y = ease(k, .1, .75) * PI * 4; p.head.position.y += bump(k, .45, .4) * .4; p.armL.rotation.z = .9 * w; p.armR.rotation.z = -.9 * w; }
+      else if (name === 'roar') shout(p, k, w); });
   },
   toad() { // wide and low, sleepy red eyes, a mouth from ear to ear, a wizard's hood
     const R = rig(), c = '#6f9a5c', c2 = '#567d49', pale = '#d9d8a0', hood = '#5b3a86', trim = '#e8b84a';
@@ -231,7 +238,12 @@ const MAKE = {
     });
     R.part('staff', .98, 0, .42, (b) => { const q = [[0, 0, 0], [.05, .5, .02], [-.02, 1, 0], [.04, 1.4, -.02]]; for (let i = 0; i < 3; i++) b.limb('flat', '#6a4a34', q[i], q[i + 1], .055 - i * .006, .05 - i * .006); pair((s) => b.limb('flat', '#6a4a34', q[3], [.04 + s * .17, 1.64, 0], .04, .02)); b.ball('glow', lit('#7cf07a', 1.8), .12, [.04, 1.68, 0], { detail: 0 }); b.ball('flat', c2, .11, [-.04, .56, .06], {}); });
     R.part('flies', 0, 1.7, .3, (b) => { for (const [x, y, z] of [[-.75, .1, .2], [.6, .35, -.1]]) { b.ball('flat', '#2a2240', .05, [x, y, z], { s: [1, .9, 1.4] }); pair((s) => b.box('flat', '#c8e6f5', [.09, .01, .05], [x + s * .06, y + .045, z], { r: [0, 0, s * .4] })); } });
-    return R.end((t, p) => { const q = sin(t * 1.4); p.body.scale.set(1 + q * .015, 1 - q * .015, 1 + q * .015); p.head.position.y = 1.02 - q * .02; p.head.rotation.z = sin(t * .7) * .04; p.flies.rotation.y = t * 1.3; p.staff.rotation.z = sin(t * 1.1) * .02; });
+    return R.end((t, p) => { const q = sin(t * 1.4); p.body.scale.set(1 + q * .015, 1 - q * .015, 1 + q * .015); p.head.position.y = 1.02 - q * .02; p.head.rotation.z = sin(t * .7) * .04; p.flies.rotation.y = t * 1.3; p.staff.rotation.z = sin(t * 1.1) * .02; }, (name, k, p, t, rage) => { const w = up(k); angry(p, t, rage);
+      if (name === 'tongue') { const a = ease(k, 0, .34) * (1 - ease(k, .38, .46)), b = bump(k, .52, .2); p.head.rotation.x = -a * .45 + b * .3; p.head.position.z += -a * .18 + b * .28; p.all.scale.set(1 + a * .06, 1 - a * .08, 1 + b * .1); }
+      else if (name === 'bubbles') { p.staff.position.y += .55 * w; p.staff.rotation.z = sin(k * 26) * .25 * w; p.head.scale.setScalar(1 + abs(sin(k * PI * 4)) * .1 * w); p.head.rotation.x = -.2 * w; }
+      else if (name === 'belly') { const a = ease(k, 0, .2) * (1 - ease(k, .28, .34)), b = bump(k, .5, .2), c = bump(k, .8, .14); p.all.scale.set(1 + a * .2 - b * .05 + c * .3, 1 - a * .32 + b * .16 - c * .4, 1 + a * .2 + c * .3); p.all.rotation.x = b * .5; p.staff.position.y += b * .4; p.head.position.y += b * .15; }
+      else if (name === 'laugh') { const j = abs(sin(k * PI * 7)) * w; p.head.position.y += j * .16; p.head.rotation.z = sin(k * PI * 4) * .16 * w; p.body.scale.set(1 + j * .07, 1 - j * .07, 1 + j * .07); p.flies.scale.setScalar(1 + .5 * w); }
+      else if (name === 'roar') shout(p, k, w); });
   },
   skull() { // a pixel skull with a halo of data, hands of their own
     const R = rig(), bone = '#e8e4d0', shade = '#a8a894', gr = '#4dff8a';
@@ -246,7 +258,17 @@ const MAKE = {
     R.part('jaw', 0, .92, .02, (b) => { pixels(b, ['skskskss', 'sksksks#'].map((r) => r), { s: bone, k: '#2a2030', '#': bone }, .08, [0, .16, .2], .1); b.box('flat', shade, [.62, .12, .34], [0, .12, .06]); b.box('flat', bone, [.46, .07, .3], [0, .04, .1]); });
     pair((s) => R.part(s > 0 ? 'handL' : 'handR', s * .98, .84, .42, (b) => { b.box('flat', bone, [.24, .2, .12], [0, 0, 0]); b.box('flat', shade, [.14, .16, .1], [0, -.17, -.02]); for (let i = 0; i < 4; i++) { b.box('flat', bone, [.05, .15, .06], [-.095 + i * .063, .19, .01]); b.box('flat', shade, [.05, .13, .06], [-.095 + i * .063, .31, .07], { r: [.8, 0, 0] }); } b.box('flat', bone, [.06, .17, .06], [-s * .17, .06, .03], { r: [0, 0, s * .8] }); b.box('glow', lit(gr, 1.7), [.09, .09, .02], [0, 0, .065], { r: [0, 0, PI / 4] }); }));
     R.part('hat', 0, 2.08, .02, (b) => { b.box('flat', '#26222e', [.98, .1, .74], [0, -.04, 0]); b.box('flat', '#26222e', [.72, .16, .6], [0, .08, -.02]); b.box('flat', '#26222e', [.76, .05, .3], [0, -.08, .5]); pixels(b, ['#.##.##.###', '#..#..#...#', '#.##.##..#.', '#..#..#..#.', '#.##.##..#.'], { '#': '*' + gr }, .042, [0, -.05, .378], .025); });
-    return R.end((t, p) => { const y = sin(t * 1.5) * .06, bite = Math.max(0, sin(t * 3)) * .07; p.head.position.y = .92 + y; p.jaw.position.y = .92 + y - bite; p.hat.position.y = 2.06 + y; p.halo.position.y = 1.35 + y * .6; p.handL.position.y = .84 + sin(t * 1.5 + 1) * .09; p.handR.position.y = .84 + sin(t * 1.5 + 2.4) * .09; p.handL.rotation.set(-.1, -.3, -.15); p.handR.rotation.set(-.1, .3, .15); });
+    return R.end((t, p) => { const y = sin(t * 1.5) * .06, bite = Math.max(0, sin(t * 3)) * .07; p.head.position.y = .92 + y; p.jaw.position.y = .92 + y - bite; p.hat.position.y = 2.06 + y; p.halo.position.y = 1.35 + y * .6; p.handL.position.y = .84 + sin(t * 1.5 + 1) * .09; p.handR.position.y = .84 + sin(t * 1.5 + 2.4) * .09; p.handL.rotation.set(-.1, -.3, -.15); p.handR.rotation.set(-.1, .3, .15); }, (name, k, p, t, rage) => {
+      const w = up(k), L = p.handL, R2 = p.handR; L.position.x = .98; R2.position.x = -.98; L.position.z = R2.position.z = .42; for (const o of [L, R2]) o.scale.setScalar(1); p.head.rotation.set(0, 0, 0); p.hat.rotation.set(0, 0, 0); p.jaw.rotation.set(0, 0, 0); p.head.position.x = p.jaw.position.x = p.hat.position.x = 0; p.halo.scale.setScalar(rage ? 1.12 + sin(t * 9) * .04 : 1); p.halo.rotation.z = rage ? t * 1.6 : 0; if (rage) { p.hat.position.y += .08 + abs(sin(t * 5)) * .06; }
+      const talk = (n) => { p.jaw.position.y -= abs(sin(k * PI * n)) * .13 * w; }, tilt = (a) => { p.head.rotation.z = a; p.jaw.rotation.z = a; p.hat.rotation.z = a; p.hat.position.x = -a * 1.1; };
+      if (name === 'fists') { [[L, .3], [R2, .55], [L, .8]].forEach(([o, at], i) => { if (i === 2 && !rage) return; const e = bump(k, at, .13), back = bump(k, at - .16, .1); o.position.z += e * 1.15 - back * .35; o.position.x *= 1 - e * .55; o.scale.setScalar(1 + e * .5); o.rotation.x += e * 1.2; }); tilt(sin(k * PI * 3) * .12); }
+      else if (name === 'gm') { const a = ease(k, 0, .5) * (1 - ease(k, .5, .58)), b = bump(k, .62, .2); L.position.y += a * 1.3 - b * .5; R2.position.y += a * 1.3 - b * .5; L.position.x -= b * .7; R2.position.x += b * .7; L.position.z += b * .4; R2.position.z += b * .4; p.hat.position.y += b * .6; p.halo.scale.setScalar(1 + b * .5); talk(4); }
+      else if (name === 'drop') { L.position.y += w * 1.25; R2.position.y += w * 1.25; L.rotation.z = -.4 + sin(k * 40) * .4 * w; R2.rotation.z = .4 - sin(k * 40) * .4 * w; tilt(sin(k * PI * 6) * .1); talk(7); }
+      else if (name === 'chain') { const a = bump(k, .25, .16), b = ease(k, .5, .7) * (1 - ease(k, .92, 1)); R2.position.z += a * 1.2; L.position.y += b * 1.5; L.scale.setScalar(1 + b * .8); L.position.z += b * .7; L.position.x -= b * .6; L.rotation.x += b * 1.4; tilt(-.12 * w); talk(4); }
+      else if (name === 'glitch') { const j = k < .42 ? 1 : 0; p.head.position.x = j * sin(k * 190) * .16; p.jaw.position.x = j * sin(k * 230 + 1) * .2; p.hat.position.x = j * sin(k * 170 + 2) * .22; if (!j) { const e = bump(k, .62, .16); R2.position.z += e * 1.1; R2.scale.setScalar(1 + e * .6); } p.halo.rotation.z += j * k * 9; }
+      else if (name === 'laugh') { p.head.position.y += abs(sin(k * PI * 6)) * .1 * w; p.hat.position.y += abs(sin(k * PI * 6 - .5)) * .22 * w; talk(9); L.position.x -= .45 * w; L.position.y += .75 * w; L.position.z += .25 * w; L.rotation.set(-.2, -.3, 1.2 * w); R2.rotation.z = .15 + sin(k * 26) * .5 * w; R2.position.y += .4 * w; tilt(.16 * w * sin(k * PI * 4)); }
+      else if (name === 'roar') { L.position.x += .5 * w; R2.position.x -= .5 * w; L.position.y += .5 * w; R2.position.y += .5 * w; p.hat.position.y += .55 * w; p.head.rotation.x = -.25 * w; p.halo.scale.setScalar(1 + .6 * w); p.jaw.position.y -= .2 * w; tilt(sin(k * 60) * .06 * w); }
+    });
   },
   blit() { // an old computer; its face is a picture in four colours that keeps changing
     const R = rig(), sh = '#dcd6c4', sh2 = '#b3ab98', dk = '#2a2733', P = ['#1d1a4a', '#3f5bff', '#ff6a5a', '#ffe88a'], faces = [
@@ -261,7 +283,12 @@ const MAKE = {
     faces.forEach((f, i) => R.part('face' + i, 0, .455, .44, (b) => pixels(b, f, Object.fromEntries(P.map((c, k) => [String(k), '*' + (i === 1 ? ['#231233', '#a24fd8', '#ff8a5a', '#ffe0b8'] : i === 2 ? ['#0f2f33', '#ffd23c', '#28a88a', '#e8fff0'] : P)[k]])), .053, [0, 0, 0], .012), top));
     pair((s) => { const a = R.part(s > 0 ? 'armL' : 'armR', s * .66, .62, .02, (b) => { const q = [[0, 0, 0], [s * .2, -.06, .04], [s * .32, -.22, .14], [s * .3, -.36, .3]]; for (let i = 0; i < 3; i++) b.limb('flat', dk, q[i], q[i + 1], .05, .05); for (let i = 0; i < 6; i++) { const k = i / 6 * 3, j = Math.floor(k), f = k - j; b.ball('flat', '#8d8798', .06, q[j].map((v, m) => v + (q[j + 1][m] - v) * f), { s: [1, .7, 1] }); } b.box('flat', sh, [.32, .24, .3], [s * .3, -.4, .42]); for (let i = 0; i < 6; i++) b.box('flat', i === 4 ? '#e8453a' : sh2, [.08, .05, .08], [s * .3 - .1 + (i % 3) * .1, -.265, .35 + Math.floor(i / 3) * .12]); }, top); });
     R.part('legs', 0, 0, 0, (b) => pair((s) => { b.limb('flat', dk, [s * .32, .56, 0], [s * .34, .14, .03], .08, .08); b.box('flat', '#8d8798', [.2, .06, .2], [s * .33, .34, .01]); b.box('flat', sh2, [.34, .18, .5], [s * .34, .09, .1]); }));
-    return R.end((t, p) => { const n = Math.floor(t / 2.4) % 3; for (let i = 0; i < 3; i++) p['face' + i].visible = i === n; const q = sin(t * 2.6); p.body.position.y = .5 + abs(q) * .03; p.body.rotation.z = q * .025; p.armL.rotation.x = q * .16; p.armR.rotation.x = -q * .16; });
+    return R.end((t, p) => { const n = Math.floor(t / 2.4) % 3; for (let i = 0; i < 3; i++) p['face' + i].visible = i === n; const q = sin(t * 2.6); p.body.position.y = .5 + abs(q) * .03; p.body.rotation.z = q * .025; p.armL.rotation.x = q * .16; p.armR.rotation.x = -q * .16; }, (name, k, p, t, rage) => { const w = up(k), face = (n) => { for (let i = 0; i < 3; i++) p['face' + i].visible = i === n; }; angry(p, t, rage); if (rage && !name) face(2);
+      if (name === 'crash') { const a = ease(k, 0, .66), b = bump(k, .76, .18); p.body.position.x += sin(k * 120) * .05 * a * (1 - b); p.body.scale.setScalar(1 - a * .14 * (k < .7 ? 1 : 0) + b * .22); face(Math.floor(k * 30) % 3); p.armL.rotation.x = p.armR.rotation.x = -a * .8 + b * 1.2; }
+      else if (name === 'rain') { p.armL.rotation.x = -2.1 * w + sin(k * 34) * .3 * w; p.armR.rotation.x = -2.1 * w - sin(k * 34) * .3 * w; p.body.rotation.z = sin(k * PI * 6) * .1 * w; face(0); }
+      else if (name === 'flip') { const a = ease(k, .08, .32), b = ease(k, .78, .98); p.all.rotation.z = (a + b) * PI; p.all.position.y += (a - b) * 2.1 + (bump(k, .2, .14) + bump(k, .88, .12)) * .4; face(1); }
+      else if (name === 'laugh') { p.body.position.y += abs(sin(k * PI * 6)) * .12 * w; p.body.rotation.z = sin(k * PI * 6) * .1 * w; p.armR.rotation.x = -1.5 * w; p.armL.rotation.z = .4 * w; face(Math.floor(k * 9) % 2 ? 1 : 2); }
+      else if (name === 'roar') { shout(p, k, w); face(Math.floor(k * 24) % 3); } });
   },
   runner() { // hooded, neon, a screen for a face, and never quite in one piece
     const R = rig(), coat = '#1f7f86', coat2 = '#155f68', skin = '#d8dee6', org = '#f09a3c', pink = '#ff4fa8', cy = '#4ff0f0';
@@ -276,7 +303,12 @@ const MAKE = {
     R.part('glitch', 0, 1.8, .42, (b) => { for (const [x, y, w, c] of [[.44, .02, .2, pink], [-.46, -.1, .16, cy], [.5, -.24, .12, cy], [-.42, .18, .22, pink], [.36, -.62, .14, pink], [-.36, -.8, .18, cy]]) b.box('glow', lit(c, 1.6), [w, .045, .04], [x, y, 0]); });
     R.part('armR', -.32, .54, .02, (b) => { b.limb('flat', skin, [0, 0, 0], [-.24, -.24, .1], .07, .06); b.limb('flat', skin, [-.24, -.24, .1], [-.32, -.36, .38], .06, .05); b.ball('flat', org, .07, [-.24, -.24, .1], {}); b.box('flat', '#2a2438', [.1, .1, .1], [-.32, -.36, .42]); b.limb('flat', '#2a2438', [-.32, -.3, .3], [-.32, -.42, .54], .028, .028); b.cyl('flat', org, .08, .08, .03, [-.32, -.43, .56], { r: [2.03, 0, 0], seg: 8 }); const q = [[-.32, -.44, .58], [-.33, -.58, .95], [-.36, -.64, 1.34], [-.42, -.6, 1.7]]; for (let i = 0; i < 3; i++) { b.limb('flat', '#eef3f7', q[i], q[i + 1], .04 - i * .006, .034 - i * .008, { seg: 4 }); b.limb('glow', lit(pink, 1.6), q[i].map((v, k) => v + (k === 1 ? .04 : 0)), q[i + 1].map((v, k) => v + (k === 1 ? .036 : 0)), .012, .01, { seg: 4 }); } }, top);
     R.part('armL', .32, .54, .02, (b) => { b.limb('flat', skin, [0, 0, 0], [.3, -.12, -.06], .07, .06); b.limb('flat', skin, [.3, -.12, -.06], [.44, .1, .12], .06, .05); b.ball('flat', org, .07, [.3, -.12, -.06], {}); b.box('flat', '#2a2438', [.1, .12, .08], [.46, .15, .14]); b.box('glow', lit(cy, 1.5), [.2, .13, .015], [.46, .3, .2], { r: [0, -.2, 0] }); }, top);
-    return R.end((t, p) => { const q = sin(t * 2.2), g = (t * 3.1 % 1) < .16 ? .07 : 0; p.body.position.y = .82 + q * .02; p.body.rotation.y = -.15 + sin(t * .8) * .05; p.head.position.x = g; p.head.rotation.y = sin(t * .9) * .2; p.glitch.position.x = sin(t * 17) * .04; p.glitch.visible = (t * 2.3 % 1) < .7; p.armR.rotation.x = q * .05; p.armL.rotation.z = q * .06; });
+    return R.end((t, p) => { const q = sin(t * 2.2), g = (t * 3.1 % 1) < .16 ? .07 : 0; p.body.position.y = .82 + q * .02; p.body.rotation.y = -.15 + sin(t * .8) * .05; p.head.position.x = g; p.head.rotation.y = sin(t * .9) * .2; p.glitch.position.x = sin(t * 17) * .04; p.glitch.visible = (t * 2.3 % 1) < .7; p.armR.rotation.x = q * .05; p.armL.rotation.z = q * .06; }, (name, k, p, t, rage) => { const w = up(k), run = (a) => { p.legs.rotation.x = sin(t * 26) * .55 * a; p.all.position.y += abs(sin(t * 26)) * .1 * a; }; angry(p, t, rage);
+      if (name === 'dash') { const go = max(bump(k, .27, .13), bump(k, .52, .13), bump(k, .77, .13)), set = max(bump(k, .13, .1), bump(k, .4, .07), bump(k, .65, .07)); p.all.rotation.x = go * .55 - set * .12; p.all.scale.set(1 - go * .15, 1 - set * .14, 1 + go * .6); p.armR.rotation.x = go * 1.3; p.armL.rotation.x = go * 1.3; run(w); p.glitch.visible = true; p.glitch.scale.set(1 + go * 2, 1, 1); }
+      else if (name === 'lap') { p.all.rotation.x = .3 * w; p.all.rotation.z = -.32 * w; p.armL.rotation.x = sin(t * 26) * .9 * w; p.armR.rotation.x = -sin(t * 26) * .9 * w; run(w); }
+      else if (name === 'whip') { const a = ease(k, 0, .38) * (1 - ease(k, .42, .52)), b = bump(k, .54, .16); p.armR.rotation.x = -a * 2.2 + b * .6; p.body.rotation.y = -.15 - a * .7 + b * .8; p.all.rotation.x = b * .2; }
+      else if (name === 'laugh') { run(.8 * w); p.body.rotation.y = sin(k * PI * 8) * .3 * w; p.armL.rotation.z = -.5 * w; p.armL.rotation.x = -.9 * w; p.head.rotation.z = .2 * w; p.head.rotation.x = .2 * w; }
+      else if (name === 'roar') { shout(p, k, w); p.glitch.visible = true; p.glitch.scale.setScalar(1 + w * .8); } });
   },
   owl() { // round as an egg, enormous eyes, a crescent on the brow and a crown of night fire
     const R = rig(), c = '#4a5688', c2 = '#38426e', pale = '#e4e0ee', gold = '#ffc84a';
@@ -290,7 +322,13 @@ const MAKE = {
     });
     R.part('crown', 0, 1.86, .0, (b) => { for (const [x, z, h, k] of [[0, 0, .6, 0], [-.18, .05, .42, 1], [.18, .02, .46, 1], [.05, .14, .34, 2], [-.09, .13, .28, 2]]) cone(b, lit(['#4f6cff', '#7f9cff', '#d8e6ff'][k], 1.35), .15 - k * .02, h, [x, h / 2 - .06, z], [0, 0, -x * 1.1], 5, 'glow'); });
     pair((s) => R.part(s > 0 ? 'wingL' : 'wingR', s * .66, 1.38, -.02, (b) => { b.ball('flat', c2, .24, [s * .04, -.06, 0], { s: [.6, 1, 1.1] }); for (let i = 0; i < 5; i++) b.box('flat', i % 2 ? c2 : c, [.09, .74 - i * .07, .19], [s * (.1 + i * .035), -.42 + i * .035, .22 - i * .13], { r: [.12 - i * .1, 0, s * .16] }); }));
-    return R.end((t, p) => { const q = sin(t * 1.7); p.body.scale.set(1 + q * .012, 1 - q * .01, 1); p.head.rotation.z = sin(t * .8) * .1; p.head.rotation.y = sin(t * .55) * .22; p.wingL.rotation.z = .12 + abs(q) * .16; p.wingR.rotation.z = -.12 - abs(q) * .16; p.crown.scale.set(1, 1 + sin(t * 9) * .1, 1); p.crown.position.x = -sin(t * .8) * .05; });
+    return R.end((t, p) => { const q = sin(t * 1.7); p.body.scale.set(1 + q * .012, 1 - q * .01, 1); p.head.rotation.z = sin(t * .8) * .1; p.head.rotation.y = sin(t * .55) * .22; p.wingL.rotation.z = .12 + abs(q) * .16; p.wingR.rotation.z = -.12 - abs(q) * .16; p.crown.scale.set(1, 1 + sin(t * 9) * .1, 1); p.crown.position.x = -sin(t * .8) * .05; }, (name, k, p, t, rage) => { const w = up(k), wings = (a, x = 0) => { p.wingL.rotation.z = a; p.wingR.rotation.z = -a; p.wingL.rotation.x = p.wingR.rotation.x = x; }; angry(p, t, rage); if (rage) p.crown.scale.multiplyScalar(1.35);
+      if (name === 'gust') { const b = max(bump(k, .44, .14), bump(k, .66, .14)); wings(2 * w - b * .9, -b * 1.4); p.all.rotation.x = -.18 * w + b * .4; }
+      else if (name === 'dive') { const a = k < .55; wings(a ? (1.6 + sin(k * 70) * .55) * ease(k, 0, .08) : 1.9 * (1 - ease(k, .7, .82)), a ? 0 : .5 * (1 - ease(k, .7, .82))); p.all.rotation.x = a ? 0 : .7 * bump(k, .62, .12); p.all.scale.y = 1 - bump(k, .76, .1) * .22; }
+      else if (name === 'moon') { wings(2.3 * w); p.head.rotation.x = -.4 * w; p.crown.position.y += .25 * w; p.crown.scale.set(1 + .5 * w, 1 + .9 * w, 1 + .5 * w); }
+      else if (name === 'stare') { p.head.position.z += .32 * w; p.head.scale.setScalar(1 + .28 * w); p.head.rotation.set(.1 * w, 0, sin(k * PI * 4) * .35 * w); wings(.12 + .5 * w); p.crown.scale.setScalar(1 + .3 * w); }
+      else if (name === 'laugh') { p.head.rotation.y = ease(k, .12, .5) * PI * 2 - ease(k, .56, .9) * PI * 2; p.head.rotation.z = 0; p.all.position.y += abs(sin(k * PI * 6)) * .05 * w; }
+      else if (name === 'roar') { shout(p, k, w); wings(2.1 * w); } });
   },
   mfer() { // a line drawing on an office chair, headphones on, not in the mood
     const R = rig(), w = '#f4f1ea', ink = '#1c1a22', dk = '#3a3744', cup = '#e8564a';
@@ -303,7 +341,12 @@ const MAKE = {
       b.box('flat', ink, [.22, .028, .03], [.02, .1, .385]); b.box('flat', ink, [.05, .028, .03], [-.1, .115, .38], { r: [0, 0, -.6] }); b.limb('flat', '#ffffff', [.11, .1, .39], [.2, .07, .6], .022, .022, { seg: 5 }); b.ball('glow', lit('#ff8a3c', 1.8), .028, [.203, .069, .61], {});
     });
     R.part('smoke', .34, 1.5, .6, (b) => { for (const [x, y, r] of [[0, 0, .03], [.03, .11, .04], [-.02, .24, .05]]) b.ball('flat', '#c9c6d2', r, [x, y, 0], {}); });
-    return R.end((t, p) => { p.head.rotation.x = .06 + Math.max(0, sin(t * 3)) * .09; p.head.rotation.y = sin(t * .5) * .16; p.armL.rotation.x = Math.max(0, sin(t * 13)) * .12; p.armR.rotation.x = Math.max(0, -sin(t * 13)) * .12; p.smoke.position.y = 1.5 + (t * .35 % 1) * .3; p.smoke.scale.setScalar(.6 + (t * .35 % 1) * .7); });
+    return R.end((t, p) => { p.head.rotation.x = .06 + Math.max(0, sin(t * 3)) * .09; p.head.rotation.y = sin(t * .5) * .16; p.armL.rotation.x = Math.max(0, sin(t * 13)) * .12; p.armR.rotation.x = Math.max(0, -sin(t * 13)) * .12; p.smoke.position.y = 1.5 + (t * .35 % 1) * .3; p.smoke.scale.setScalar(.6 + (t * .35 % 1) * .7); }, (name, k, p, t, rage) => { const w = up(k); if (rage) { p.head.position.x += sin(t * 40) * .012; }
+      if (name === 'caps') { p.armL.rotation.x = -abs(sin(k * 46)) * .55 * w; p.armR.rotation.x = -abs(cos(k * 46)) * .55 * w; p.keys.position.y += abs(sin(k * 60)) * .03 * w; p.head.position.z += .16 * w; p.head.rotation.x = .2 * w + sin(k * 46) * .05 * w; p.head.rotation.y = 0; }
+      else if (name === 'roll') { const go = max(bump(k, .42, .16), bump(k, .77, .16)); p.all.rotation.y = (ease(k, .28, .56) + ease(k, .62, .92)) * PI * 2; p.all.rotation.x = -.2 * go; p.armL.rotation.x = p.armR.rotation.x = -1.5 * w; p.head.rotation.x = -.3 * w; }
+      else if (name === 'smoke') { const a = ease(k, 0, .42) * (1 - ease(k, .46, .54)), b = bump(k, .62, .2); p.head.rotation.x = -a * .5 + b * .3; p.head.scale.setScalar(1 + a * .1); p.head.position.z += b * .2; p.smoke.scale.setScalar(.6 + a * 2.2); p.all.rotation.x = -a * .1; }
+      else if (name === 'laugh') { p.all.rotation.y = PI * .85 * ease(k, .05, .25) * (1 - ease(k, .75, .95)); p.head.rotation.x = .06 + abs(sin(k * PI * 5)) * .16 * w; p.armR.rotation.x = -1.2 * w + sin(k * 30) * .2 * w; }
+      else if (name === 'roar') { shout(p, k, w); p.all.position.y += abs(sin(k * PI * 4)) * .14 * w; p.keys.position.y += .5 * bump(k, .4, .25); p.keys.rotation.x = -bump(k, .4, .25); } });
   },
   goblin() { // all face: a crooked grin, two eyes that never agreed, ears like sails
     const R = rig(), c = '#8c9a5a', c2 = '#6c7844', pink = '#c98a78', rag = '#7a4a3a';
@@ -318,7 +361,12 @@ const MAKE = {
     }, top);
     R.part('armR', -.42, .38, .04, (b) => { b.limb('flat', c, [0, 0, 0], [-.2, -.2, .16], .1, .085); b.limb('flat', c, [-.2, -.2, .16], [-.24, -.12, .42], .085, .07); b.ball('flat', c2, .1, [-.24, -.11, .46], {}); b.limb('flat', '#e8e2cc', [-.24, -.36, .44], [-.24, .5, .5], .035, .05); pair((s) => b.ball('flat', '#e8e2cc', .1, [-.24 + s * .07, .55, .5], {})); }, top);
     R.part('armL', .42, .38, .04, (b) => { b.limb('flat', c, [0, 0, 0], [.26, -.14, .12], .1, .085); b.limb('flat', c, [.26, -.14, .12], [.34, .06, .34], .085, .07); b.ball('flat', c2, .1, [.35, .09, .37], {}); for (const k of [-1, 0, 1]) cone(b, '#e8dcb0', .025, .1, [.35 + k * .06, .19, .41], [.4, 0, 0], 4); }, top);
-    return R.end((t, p) => { const q = sin(t * 3.2); p.body.position.y = .4 + abs(q) * .03; p.body.rotation.z = q * .04; p.head.rotation.z = -q * .06; p.head.rotation.y = sin(t * .9) * .2; p.armR.rotation.x = q * .15; p.armL.rotation.x = -q * .15; });
+    return R.end((t, p) => { const q = sin(t * 3.2); p.body.position.y = .4 + abs(q) * .03; p.body.rotation.z = q * .04; p.head.rotation.z = -q * .06; p.head.rotation.y = sin(t * .9) * .2; p.armR.rotation.x = q * .15; p.armL.rotation.x = -q * .15; }, (name, k, p, t, rage) => { const w = up(k); angry(p, t, rage);
+      if (name === 'junk') { for (const [at, o] of [[.2, p.armL], [.4, p.armR], [.6, p.armL]]) { const a = bump(k, at - .09, .09), b = bump(k, at + .03, .08); o.rotation.x += -a * 2 + b * .9; p.body.rotation.x += b * .2 - a * .15; } p.head.rotation.y = sin(k * PI * 5) * .3 * w; }
+      else if (name === 'tantrum') { const j = [.25, .5, .75].reduce((n, at) => n + bump(k, at - .1, .1), 0), s = [.25, .5, .75].reduce((n, at) => n + bump(k, at + .02, .06), 0); p.all.position.y += j * .55; p.all.scale.set(1 + s * .16, 1 - s * .22, 1 + s * .16); p.armL.rotation.x = p.armR.rotation.x = -j * 2.1 + s * .4; p.head.rotation.z = sin(k * 40) * .2 * w; }
+      else if (name === 'burp') { const a = ease(k, 0, .4) * (1 - ease(k, .46, .54)), b = bump(k, .6, .2); p.body.scale.set(1 + a * .26, 1 + a * .1, 1 + a * .26); p.head.position.z += -a * .08 + b * .26; p.head.rotation.set(-a * .35 + b * .3, 0, sin(k * 80) * .06 * b); }
+      else if (name === 'laugh') { const a = ease(k, .04, .2) * (1 - ease(k, .8, .96)); p.all.rotation.y = PI * a; p.all.rotation.z = sin(k * 34) * .22 * a; p.all.rotation.x = .25 * a; p.all.position.y += abs(sin(k * 34)) * .06 * a; p.head.rotation.y = 1 * a; }
+      else if (name === 'roar') shout(p, k, w); });
   },
   anon() { // our own: nobody in particular. Coat, hat, and a face that was never loaded
     const R = rig(), coat = '#2f4a4f', coat2 = '#223a40', hat = '#6b4a3a', band = '#e0a83c', px = '#8ef0c0';
@@ -326,7 +374,12 @@ const MAKE = {
     R.part('head', 0, .92, 0, (b) => { b.box('flat', '#14181f', [.5, .48, .44], [0, .22, 0]); pixels(b, ['.######.', '##....##', '......##', '....###.', '...##...', '........', '...##...'], { '#': '*' + px }, .047, [0, .04, .235], .03); b.box('flat', coat, [.58, .16, .52], [0, .0, 0]); b.box('flat', hat, [.8, .07, .6], [0, .5, -.05], { r: [-.12, 0, 0] }); b.box('flat', band, [.62, .08, .56], [0, .54, 0]); b.box('flat', hat, [.58, .26, .52], [0, .68, 0]); b.box('flat', hat, [.4, .06, .4], [0, .82, 0]); }, top);
     pair((s) => R.part(s > 0 ? 'armL' : 'armR', s * .44, .74, 0, (b) => { b.box('flat', coat, [.2, .52, .24], [s * .06, -.22, .03], { r: [-.25, 0, s * .12] }); b.box('flat', '#14181f', [.17, .17, .17], [s * .1, -.52, .13]); if (s < 0) { b.box('flat', band, [.3, .22, .06], [-.1, -.56, .28]); b.box('glow', lit(px, 1.5), [.1, .1, .02], [-.1, -.56, .32], { r: [0, 0, PI / 4] }); } }, top));
     R.part('bits', 0, .5, 0, (b) => { for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .55 + (i % 3) * .1; b.box('glow', lit(px, 1.4), [.05, .05, .05], [sin(a) * r, i * .16, cos(a) * r]); } });
-    return R.end((t, p) => { const y = sin(t * 1.6) * .05; p.body.position.y = .56 + y; p.head.rotation.y = Math.round(sin(t * .8) * 3) / 3 * .4; p.armL.rotation.x = y * 2; p.armR.rotation.x = -y * 2; p.bits.rotation.y = t * .4; });
+    return R.end((t, p) => { const y = sin(t * 1.6) * .05; p.body.position.y = .56 + y; p.head.rotation.y = Math.round(sin(t * .8) * 3) / 3 * .4; p.armL.rotation.x = y * 2; p.armR.rotation.x = -y * 2; p.bits.rotation.y = t * .4; }, (name, k, p, t, rage) => { const w = up(k); if (rage) { p.head.position.x += (t * 3 % 1) < .12 ? .08 : 0; p.bits.scale.setScalar(1.25); }
+      if (name === 'vanish') { const a = ease(k, 0, .13) * (1 - ease(k, .5, .56)), b = ease(k, .54, .62) * (1 - ease(k, .66, .72)), c = bump(k, .74, .14); p.all.scale.set(1 - a * .9, 1 + a * .25, 1 - a * .9); p.armR.rotation.x = -b * 2.2 + c * .7; p.body.rotation.y = -b * .4 + c * .5; }
+      else if (name === 'rug') { const a = ease(k, 0, .3) * (1 - ease(k, .74, .82)), b = bump(k, .86, .14); p.armL.rotation.x = p.armR.rotation.x = -1.3 * a + b * .8; p.all.rotation.x = .28 * a - b * .45; p.body.position.y -= .14 * a; }
+      else if (name === 'offer') { p.armR.rotation.x = -2.3 * w + sin(k * 40) * .2 * w; p.armL.rotation.z = .9 * w; p.head.rotation.y = sin(k * PI * 5) * .4 * w; p.bits.rotation.y += k * 9; }
+      else if (name === 'laugh') { const a = ease(k, .08, .3) * (1 - ease(k, .6, .85)); p.all.rotation.x = .5 * a; p.head.rotation.y = 0; p.armL.rotation.set(-1.1 * a, 0, -.7 * a); p.armR.rotation.z = -.6 * a; p.body.position.y += abs(sin(k * PI * 7)) * .04 * w; }
+      else if (name === 'roar') { shout(p, k, w); p.bits.scale.setScalar(1.25 + w); } });
   },
   doll() { // our own: a music box dancer of cracked porcelain, with a key in her back
     const R = rig(), po = '#f6eee8', ro = '#d8607e', ro2 = '#a83f60', gold = '#e0b050', hair = '#5a3550';
@@ -343,7 +396,12 @@ const MAKE = {
       b.ball('flat', ro2, .035, [0, .09, .285], { s: [1.1, .8, .5] }); for (const [a, c] of [[[.1, .44, .27], [.16, .34, .275]], [[.16, .34, .275], [.12, .28, .29]], [[.16, .34, .275], [.24, .3, .235]]]) b.limb('flat', '#4a3a48', a, c, .009, .007, { seg: 3 });
     }, top);
     pair((s) => R.part(s > 0 ? 'armL' : 'armR', s * .2, .88, 0, (b) => { b.ball('flat', ro, .1, [0, 0, 0], {}); const e = [s * .3, .06, .06], h = [s * .36, .36, .1]; b.limb('flat', po, [0, 0, 0], e, .055, .045); b.ball('flat', gold, .055, e, {}); b.limb('flat', po, e, h, .045, .035); b.ball('flat', po, .055, h, {}); if (s < 0) for (let i = 0; i < 5; i++) { const a = -1 + i * .5; b.box('flat', i % 2 ? gold : ro, [.12, .34, .02], [h[0] + sin(a) * .2, h[1] + .06 + cos(a) * .2, h[2]], { r: [0, 0, -a] }); } }, top));
-    return R.end((t, p) => { p.body.rotation.y = sin(t * .9) * .3; p.body.position.y = .5 + sin(t * 1.8) * .015; p.key.rotation.z = -t * 1.5; p.head.rotation.z = sin(t * 1.1) * .12; p.armL.rotation.z = sin(t * 1.8) * .12; p.armR.rotation.z = -sin(t * 1.8) * .12; });
+    return R.end((t, p) => { p.body.rotation.y = sin(t * .9) * .3; p.body.position.y = .5 + sin(t * 1.8) * .015; p.key.rotation.z = -t * 1.5; p.head.rotation.z = sin(t * 1.1) * .12; p.armL.rotation.z = sin(t * 1.8) * .12; p.armR.rotation.z = -sin(t * 1.8) * .12; }, (name, k, p, t, rage) => { const w = up(k); if (rage) p.key.rotation.z = -t * 9;
+      if (name === 'whirl') { p.body.rotation.y = k * PI * 14; p.armL.rotation.z = -1 * w; p.armR.rotation.z = 1 * w; p.all.rotation.z = sin(k * PI * 6) * .16 * w; p.body.position.y += .12 * w; p.key.rotation.z = -k * 60; }
+      else if (name === 'fans') { p.body.rotation.y = 0; for (const at of [.35, .5, .65]) { const a = bump(k, at - .07, .07), b = bump(k, at + .03, .06); p.armR.rotation.x += -a * 1.6 + b * .9; p.body.rotation.y += -a * .5 + b * .4; } p.head.rotation.z = .2 * w; }
+      else if (name === 'waltz') { p.body.rotation.y = 0; p.armL.rotation.x = p.armR.rotation.x = 1.1 * w; p.all.rotation.z = sin(k * PI * 5) * .14 * w; p.head.rotation.z = -sin(k * PI * 5) * .25 * w; p.all.position.y += abs(sin(k * PI * 5)) * .08 * w; }
+      else if (name === 'laugh') { const s = Math.floor(k * 9) / 9; p.body.rotation.y = 0; p.head.rotation.z = (Math.floor(k * 9) % 2 ? .45 : -.45) * w; p.head.rotation.y = sin(s * 20) * .6 * w; p.armL.rotation.z = (Math.floor(k * 9) % 2 ? -.5 : .3) * w; p.armR.rotation.z = (Math.floor(k * 9) % 2 ? -.3 : .5) * w; p.key.rotation.z = -s * 20; }
+      else if (name === 'roar') { shout(p, k, w); p.body.rotation.y = sin(k * 50) * .2 * w; } });
   },
   dart() { // our own: a poison dart frog, small in nature, not here. Blue as a warning
     const R = rig(), c = '#2f6fe8', c2 = '#1f3f9a', spot = '#141c3a', gold = '#ffc23c';
@@ -357,7 +415,12 @@ const MAKE = {
       b.cyl('flat', gold, .2, .22, .12, [0, .38, -.04], { seg: 9 }); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; cone(b, gold, .065, .17, [sin(a) * .19, .51, cos(a) * .19 - .04], [0, 0, 0], 4); b.ball('glow', lit('#ff5a78', 1.5), .03, [sin(a) * .215, .39, cos(a) * .215 - .04], {}); }
     });
     R.part('throat', 0, .74, .46, (b) => b.ball('flat', '#8fd0ff', .2, [0, 0, 0], { s: [1.2, .8, .8], detail: 2 }));
-    return R.end((t, p) => { const q = sin(t * 4); p.throat.scale.setScalar(1 + Math.max(0, q) * .25); p.body.scale.y = 1 + q * .01; p.head.rotation.y = sin(t * .7) * .2; p.head.position.y = .98 + q * .012; });
+    return R.end((t, p) => { const q = sin(t * 4); p.throat.scale.setScalar(1 + Math.max(0, q) * .25); p.body.scale.y = 1 + q * .01; p.head.rotation.y = sin(t * .7) * .2; p.head.position.y = .98 + q * .012; }, (name, k, p, t, rage) => { const w = up(k); angry(p, t, rage);
+      if (name === 'pounce') { const a = max(bump(k, .1, .1), bump(k, .45, .07)), b = max(bump(k, .3, .13), bump(k, .64, .13)), c = max(bump(k, .45, .05), bump(k, .8, .1)); p.all.scale.set(1 + a * .14 - b * .06 + c * .16, 1 - a * .25 + b * .14 - c * .2, 1 + b * .2); p.all.rotation.x = -b * .3; p.armL.rotation.x = p.armR.rotation.x = -b * 1.3; }
+      else if (name === 'spit') { for (const at of [.3, .45, .6]) { const a = bump(k, at - .07, .07), b = bump(k, at + .03, .06); p.head.rotation.x += -a * .4 + b * .3; p.head.position.z += b * .16 - a * .08; p.throat.scale.multiplyScalar(1 + a * 1.1); } }
+      else if (name === 'decree') { const a = ease(k, 0, .4) * (1 - ease(k, .48, .56)), b = bump(k, .62, .18); p.all.rotation.x = -a * .4 + b * .15; p.all.position.y += a * .25; p.armL.rotation.x = p.armR.rotation.x = -a * 1.5 + b * .3; p.head.rotation.y = 0; p.all.scale.y = 1 + a * .1 - b * .18; }
+      else if (name === 'laugh') { p.throat.scale.setScalar(1 + abs(sin(k * PI * 4)) * 1.7 * w); p.head.rotation.x = -.3 * w; p.head.rotation.y = sin(k * PI * 2) * .4 * w; p.all.position.y += abs(sin(k * PI * 8)) * .06 * w; }
+      else if (name === 'roar') { shout(p, k, w); p.throat.scale.setScalar(1 + 1.6 * w); } });
   },
   wyrm() { // our own: a dragon on its haunches, wings half open, with a fire going in its chest
     const R = rig(), c = '#b3262c', c2 = '#7c161f', pale = '#f0b070', bone = '#f6e6cc', hot = '#ff7a22';
@@ -380,7 +443,16 @@ const MAKE = {
     });
     R.part('jaw', 0, 1.56, .32, (b) => { b.box('flat', c2, [.27, .07, .4], [0, -.05, .12]); b.box('glow', lit(hot, 1.6), [.2, .02, .32], [0, -.005, .1]); pair((s) => { for (let i = 0; i < 3; i++) cone(b, '#fffaf0', .02, .07, [s * .11, .015, .1 + i * .09], [0, 0, 0], 4); }); });
     R.part('tail', 0, .34, -.6, (b) => { const p = [[0, 0, 0], [.16, -.14, -.34], [.46, -.22, -.46], [.78, -.2, -.3], [.98, -.1, -.02]]; for (let i = 0; i < 4; i++) { b.limb('flat', i % 2 ? c2 : c, p[i], p[i + 1], .23 - i * .05, .18 - i * .045); if (i) cone(b, bone, .04, .13, [p[i][0], p[i][1] + .22 - i * .035, p[i][2]], [0, 0, 0], 4); } cone(b, c2, .13, .3, [1.04, -.04, .12], [1.2, 0, -.2], 4); });
-    return R.end((t, p) => { const q = sin(t * 1.7), f = sin(t * 2.3); p.body.scale.y = 1 + q * .012; p.head.position.y = 1.42 + q * .025; p.head.rotation.set(q * .04, sin(t * .7) * .2, 0); p.jaw.position.y = 1.56 + q * .025; p.jaw.rotation.set(.16 + Math.max(0, sin(t * 1.1)) * .22, p.head.rotation.y, 0); p.wingL.rotation.set(0, .35 + f * .16, f * .07); p.wingR.rotation.set(0, -.35 - f * .16, -f * .07); p.armL.rotation.x = q * .08; p.armR.rotation.x = -q * .08; p.tail.rotation.y = sin(t * 1.2) * .16; });
+    return R.end((t, p) => { const q = sin(t * 1.7), f = sin(t * 2.3); p.body.scale.y = 1 + q * .012; p.head.position.y = 1.42 + q * .025; p.head.rotation.set(q * .04, sin(t * .7) * .2, 0); p.jaw.position.y = 1.56 + q * .025; p.jaw.rotation.set(.16 + Math.max(0, sin(t * 1.1)) * .22, p.head.rotation.y, 0); p.wingL.rotation.set(0, .35 + f * .16, f * .07); p.wingR.rotation.set(0, -.35 - f * .16, -f * .07); p.armL.rotation.x = q * .08; p.armR.rotation.x = -q * .08; p.tail.rotation.y = sin(t * 1.2) * .16; }, (name, k, p, t, rage) => {
+      const w = up(k), flap = (a, s) => { p.wingL.rotation.z = a * sin(s); p.wingR.rotation.z = -a * sin(s); }; p.armL.rotation.set(p.armL.rotation.x, 0, 0); p.armR.rotation.set(p.armR.rotation.x, 0, 0); p.head.position.z = .12; p.jaw.position.z = .32; p.body.rotation.x = 0; p.tail.rotation.x = 0; if (rage) { p.wingL.rotation.y -= .3; p.wingR.rotation.y += .3; flap(.18, t * 6); }
+      const nod = (x, z) => { p.head.rotation.x += x; p.jaw.rotation.x += x; p.head.position.z += z; p.jaw.position.z += z; p.jaw.position.y -= x * .22; };
+      if (name === 'claw') { for (const [o, at, s] of [[p.armR, .36, 1], [p.armL, .66, -1]]) { const a = bump(k, at - .16, .13), b = bump(k, at, .12); o.rotation.x = -a * 1.9 + b * .5; o.rotation.y = s * (b * 1.1 - a * .5); p.head.rotation.y += s * b * .3; } nod(.15 * w, .1 * w); }
+      else if (name === 'breath') { const a = ease(k, 0, .3) * (1 - ease(k, .3, .38)), b = ease(k, .3, .38) * (1 - ease(k, .85, 1)); p.body.scale.y *= 1 + a * .09; nod(-a * .55 + b * .3, -a * .12 + b * .3); p.head.rotation.y = p.jaw.rotation.y = b * sin(k * 22) * .16; p.jaw.rotation.x += b * .5; p.wingL.rotation.y -= a * .5; p.wingR.rotation.y += a * .5; }
+      else if (name === 'tail') { p.tail.rotation.y += -1.2 * bump(k, .25, .2) + 1.4 * bump(k, .55, .2); nod(.2 * w, 0); }
+      else if (name === 'fly') { const a = ease(k, .04, .14) * (1 - ease(k, .9, .95)); p.wingL.rotation.y = lerp2(p.wingL.rotation.y, -.1, a); p.wingR.rotation.y = lerp2(p.wingR.rotation.y, .1, a); flap(.6 * a + .1, k * 75); p.body.rotation.x = .12 * a; p.tail.rotation.x = -.35 * a; nod(.4 * a, .1 * a); p.jaw.rotation.x += abs(sin(k * PI * 8.3)) * .4 * a; p.armL.rotation.x = p.armR.rotation.x = .7 * a; }
+      else if (name === 'laugh') { nod(-.35 * w + sin(k * PI * 10) * .12 * w, 0); p.jaw.rotation.x += abs(sin(k * PI * 10)) * .4 * w; p.armR.rotation.x = -1.1 * w; p.armR.rotation.y = -.8 * w; p.body.scale.y *= 1 + sin(k * PI * 10) * .025 * w; p.tail.rotation.y = sin(k * 30) * .3 * w; }
+      else if (name === 'roar') { nod(-.6 * w, .12 * w); p.jaw.rotation.x += .6 * w; p.head.rotation.z = sin(k * 70) * .05 * w; p.wingL.rotation.y = -.35 * w; p.wingR.rotation.y = .35 * w; flap(.35 * w, .9); p.armL.rotation.x = p.armR.rotation.x = -.9 * w; } if (name !== 'roar') p.head.rotation.z = 0;
+    });
   },
 };
 export const makeMonster = (id, o) => { const g = MAKE[id](o); g.name = id; return g; };

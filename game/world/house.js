@@ -131,6 +131,10 @@ export function buildHouse(sheet, art) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.65), new THREE.MeshLambertNodeMaterial({ map })); m.position.z = 0.024; m.receiveShadow = true; f.add(m); pictures.push(m);
     f.position.x += ry > 0 ? 0.03 : -0.03; walls[ry > 0 ? 3 : 1].add(f);
   });
+  { // all the friends in one photo, above the bed
+    const f = new THREE.Group(), fb = new Builder(); f.position.set(-X + T + 0.06, 1.42, -0.68); f.rotation.y = PI / 2; f.name = 'portrait'; fb.box('wood', '#d79a32', [1.08, 0.75, 0.04], [0, 0, 0]); f.add(fb.build());
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.66), new THREE.MeshLambertNodeMaterial({ map: art.friends })); m.position.z = 0.024; m.receiveShadow = true; f.add(m); walls[3].add(f);
+  }
 
   // ---------------------------------------------------------------- door, hinged on its left edge
   const d = new Builder(), q2 = DR - 0.02;

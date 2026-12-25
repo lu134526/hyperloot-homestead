@@ -12,8 +12,16 @@ export const LINES = { // what they say on their day off
   noun: ['New day, new head.', 'Do these glasses suit me?'], toad: ['Croak. Nice pond.', 'A fine day for flies.'], blit: ['Beep. Hello, garden.', 'So many colours up here.'], runner: ['Zoom!', 'Just passing thr\u2014 through.'],
   owl: ['Hoo\u2026 is it bedtime?', 'So bright out here.'], mfer: ['typing\u2026', 'Any wifi up here?'], goblin: ['Got snacks?', 'Grass! Crunchy.'], anon: ['You never saw me.', 'Shh.'],
   doll: ['May I have this dance?', 'Who wound me up?'], dart: ['Ribbit. I mean, roar.', 'Do not lick me.'], wyrm: ['Warm enough for you?', 'I only breathe a little fire.'],
-  skull: ['N0 f1ght1ng t0d4y. Pr0m1s3.', 'L00k, n0 l3gs!', 'N1c3 g4rd3n. 1337 / 10.', 'T0uch1ng gr4ss = 3l1t3.', '1 c4m3 f0r th3 h3ns.'],
+  skull: ['N0 f1ght1ng t0d4y. Pr0m1s3.', 'L00k, n0 l3gs!', 'N1c3 g4rd3n. 1337 / 10.', 'T0uch1ng gr4ss = 3l1t3.', '1 c4m3 f0r th3 h3ns.', '9m w021d! 9m h3n5!', 'w111 17 83 f233? Y0u2 g4rd3n 15.', 'Y0u 423 n0w 234dy, 4n0n.', '4r7 l1v35 0nch41n. 1 l1v3 h3r3.'],
 };
+export const CLOSE = { // what they only say to a friend
+  noun: ['I saved this head for you.', 'You get me. All of me.'], toad: ['My lily pad is your lily pad.', 'I hopped all the way for you.'], blit: ['You are my fifth colour.', 'Beep. That means friend.'], runner: ['I slowed down. For you.', 'Race you to the pond!'],
+  owl: ['I stay awake for you.', 'Wise birds pick good friends.'], mfer: ['afk. With you.', 'You are in my top 1 friends.'], goblin: ['I share snack. Only with you.', 'You smell nice. Like grass.'], anon: ['You may know my name. It is Anon.', 'I trust you. Tell no one.'],
+  doll: ['You wind me up. Nicely.', 'One more dance, dear friend?'], dart: ['You may pet the king.', 'For you, zero poison.'], wyrm: ['I toast your bread if you like.', 'You are worth more than gold.'],
+  skull: ['Y0u 4r3 my b3st h00m4n.', 'Fr13nds > l00t.', '1 t0ld th3 wh0l3 dung30n 4b0ut y0u.', 'My h0m3 1s y0ur h0m3. 1t 1s d4rk.'],
+};
+export const GIFT = { noun: ['eggs', 5], toad: ['fish', 4], blit: ['grass', 60], runner: ['veg', 20], owl: ['fish', 4], mfer: ['comb', 3], goblin: ['grass', 60], anon: ['comb', 3], doll: ['eggs', 5], dart: ['fish', 4], wyrm: ['veg', 20], skull: ['eggs', 5] }; // what each of them likes, and how much of it
+export const THANKS = { noun: 'For me? All my heads thank you!', toad: 'Croak! My favourite!', blit: 'Beep beep! Yum.', runner: 'Whoa. Best stop today!', owl: 'Hoo! How thoughtful.', mfer: 'ok that is actually nice', goblin: 'Mine? MINE! Thank you.', anon: 'I was never this happy.', doll: 'Oh! How lovely.', dart: 'A gift fit for a king!', wyrm: 'Into my hoard it goes!', skull: 'F0r m3?! Th4nk y0u!' };
 export const leet = (s) => s.replace(/!?\bg([mn])\b/gi, (q, c) => (c === 'm' ? '!9m' : '9n')).replace(/[aeio]/gi, (c) => ({ a: 4, e: 3, i: 1, o: 0 })[c.toLowerCase()]); // whatever he says goes through this, so that no plain word slips out
 export const MOTTO = 'H4v3 y0u !9m t0d4y?'; // the skull asks everybody, all the time
 export const LEET = { slow: 'T00 sl0w!', more: '0n3 m0r3!', got: 'Y0u g0t m3!', neat: '4ll n34t!', bye: '9n! S33 y0u s00n.', gift: 'F0r y0u, my fr13nd!', help: 'H3lp3d y0u!' }; // he talks in leet: numbers for some of the letters
@@ -38,7 +46,7 @@ export function makeGuest({ parent, route, free, floorAt, indoors, hens }) {
     help() { const p = o.lawn?.(o); if (!p) return PLAYS.hop(); later({ go: p }, { act: 'spin', t: 2.4 }, { mow: true }, { act: 'hop', t: 1 }); }, // friends lend a hand
   };
   function play() {
-    const skull = o.id === 'skull', l = (skull ? ['hero', 'hens', 'hens', 'dance', 'hop', ...(o.love >= 3 ? ['help', 'help', 'help'] : [])] : ['look', 'look', 'hop', 'dance', 'hens', 'hero']).filter((k) => k !== last); last = l[Math.floor(R() * l.length)]; PLAYS[last]();
+    const skull = o.id === 'skull', l = (skull ? ['hero', 'hens', 'hens', 'dance', 'hop', ...(o.love >= 3 ? ['help', 'help', 'help'] : [])] : ['look', 'look', 'hop', 'dance', 'hens', 'hero', ...(o.love >= 3 ? ['hero', 'help', 'help'] : [])]).filter((k) => k !== last); last = l[Math.floor(R() * l.length)]; PLAYS[last]();
   }
   function gone() { o.on = false; parent.remove(o.g); o.g.traverse((m) => m.isMesh && m.geometry.dispose()); o.g = null; stop(); events.push('gone'); } // the materials are shared with the island
 
@@ -46,7 +54,7 @@ export function makeGuest({ parent, route, free, floorAt, indoors, hens }) {
     come(id, love = 0) {
       if (o.on) return; const m = makeMonster(id), box = new THREE.Box3().setFromObject(m), v = box.getSize(new THREE.Vector3()), tall = id === 'skull' ? TALL.skull : TALL.guest;
       k0 = Math.min(tall / box.max.y, 1.7 / Math.max(v.x, v.z)); o.tall = box.max.y * k0; m.traverse((q) => { if (q.isMesh) q.castShadow = q.receiveShadow = true; });
-      stop(); Object.assign(o, { on: true, id, g: m, x: HOME[0], z: HOME[1], a: -PI / 2, love, tags: 0, met: false, leaving: false, held: 0, left: id === 'skull' ? 190 + love * 15 : between(110, 150) }); o.y = floorAt(o.x, o.z); size = 0; out = false; last = 'hero'; parent.add(m);
+      stop(); Object.assign(o, { on: true, id, g: m, x: HOME[0], z: HOME[1], a: -PI / 2, love, tags: 0, met: false, leaving: false, held: 0, left: id === 'skull' ? 190 + love * 15 : between(110, 150) }); o.y = floorAt(o.x, o.z); size = 0; out = false; last = 'hero'; parent.add(m); o.hat?.(m); o.gift = false;
       later({ act: 'hop', t: 1.2 }, { go: [-S + .95, -4.4] }, { up: true }); PLAYS.hero();
     },
     leave() { if (!o.on || o.leaving) return; stop(); o.leaving = true; later({ bye: true }, { act: 'hop', t: 1.2 }, { go: HOME }, { end: true }); },

@@ -40,7 +40,8 @@ function duck(k, body, headC) {
 export function cat(c = '#f0a050', d = '#d07c38') {
   const g = new THREE.Group(), b = new Builder();
   b.ball('flat', c, 0.2, [0, 0.12, 0], { s: [1.25, 0.72, 0.85] });
-  for (const x of [-0.1, 0.02, 0.13]) b.box('flat', d, [0.04, 0.04, 0.24], [x, 0.25, 0]);
+  for (const x of [-0.06, 0.03, 0.12]) { const k = Math.sqrt(1 - (x / 0.25) ** 2) * 1.02; b.add(new THREE.TorusGeometry(0.17 * k, 0.016, 5, 10, 1.7).rotateZ(PI / 2 - 0.85).rotateY(PI / 2).scale(1, 0.85, 1), 'flat', d, { p: [x, 0.12, 0] }); } // stripes that lie on the back, so that nobody takes them for legs
+  for (const z of [0.2, 0.13]) b.ball('flat', '#fff0d8', 0.034, [-0.13 - (z > 0.15 ? 0.03 : 0.12) + 0.02, 0.03, z], { s: [1.5, 0.75, 1] });
   b.ball('flat', c, 0.125, [-0.2, 0.15, 0.1], {});
   for (const s of [-1, 1]) b.add(new THREE.ConeGeometry(0.05, 0.1, 4), 'flat', d, { p: [-0.2 + s * 0.065, 0.28, 0.09] });
   b.box('flat', '#fff0d8', [0.09, 0.05, 0.05], [-0.2, 0.11, 0.21]); for (const s of [-1, 1]) b.box('flat', '#5a3028', [0.05, 0.02, 0.02], [-0.2 + s * 0.05, 0.17, 0.22]);

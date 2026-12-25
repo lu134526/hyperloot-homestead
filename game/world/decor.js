@@ -5,6 +5,8 @@ import { U } from '../engine/shared.js';
 import { HOUSE, E, height, pathD, pathX, clamp, lerp } from './layout.js';
 import { FISHING, TENDING, SWING, luck, koi } from './chores.js';
 import { buildCherry } from './garden.js';
+import { TREATS } from './feast.js';
+import { BOSSES, SPECIAL, makeMonster } from './monsters.js';
 import { cat, catLife, butterfly, turn, Builder as Pet } from './critters.js';
 
 const PI = Math.PI, R = Math.random, between = (a, b) => a + R() * (b - a);
@@ -117,6 +119,10 @@ export const DECOR = [
     const glass = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.8), new THREE.MeshBasicNodeMaterial({ color: '#7fe0f0', transparent: true, opacity: 0.22, depthWrite: false })); glass.position.y = 0.67; g.add(glass); g.userData.fish = [];
   } },
 ];
+DECOR.push(...TREATS, ...[...BOSSES, ...SPECIAL].map((b) => ({ id: 'fig' + b.id, name: b.name + ' Statue', tab: 'Friends', friend: b.id, pts: b.id === 'skull' ? 12 : 6, max: 1, cost: {}, note: 'From a best friend', solid: [[0, 0, 0.27]], ...(b.id === 'skull' ? { glow: [0.8, '#4dff8a', 3] } : {}), build(q, g) { // the guest himself as a little figure
+  const gold = b.id === 'skull'; q.cyl('stone', '#8f879c', 0.28, 0.26, 0.12, [0, 0.05, 0], { seg: 10 }); q.cyl('stone', '#a79fae', 0.23, 0.22, 0.16, [0, 0.19, 0], { seg: 10 }); q.cyl(gold ? 'flat' : 'stone', gold ? '#ffcf5a' : '#c8c0c8', 0.25, 0.25, 0.04, [0, 0.285, 0], { seg: 10 }); q.box('flat', '#ffcf5a', [0.18, 0.07, 0.02], [0, 0.19, 0.222]);
+  const m = makeMonster(b.id); m.userData.pose?.(1); const box = new THREE.Box3().setFromObject(m), v = box.getSize(new THREE.Vector3()), k = Math.min(0.62 / v.y, 0.62 / Math.max(v.x, v.z)); m.scale.setScalar(k); m.position.y = 0.305 - Math.max(0, box.min.y) * k; m.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(m);
+} })));
 function flap(i, r, h, under) { // one eighth of a parasol, seen from above or from below
   const a = (i * PI) / 4, b = a + PI / 4, A = [Math.sin(a) * r, -h / 2, Math.cos(a) * r], B = [Math.sin(b) * r, -h / 2, Math.cos(b) * r], T = [0, h / 2, 0], g = new THREE.BufferGeometry(); if (under) for (const p of [A, B, T]) p[1] -= 0.012;
   g.setAttribute('position', new THREE.Float32BufferAttribute(under ? [...B, ...A, ...T] : [...A, ...B, ...T], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2)); g.computeVertexNormals(); return g;

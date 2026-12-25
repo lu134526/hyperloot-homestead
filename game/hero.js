@@ -416,7 +416,7 @@ const V3 = new THREE.Vector3(), E3 = new THREE.Euler();
 
 export const loadArt = async (base = './img/') => {
   const L = new THREE.TextureLoader(), out = {};
-  const names = [...['aurum', 'nimbus', 'midnight', 'vulpes'].map(n => 'face-' + n + '.png'), ...['opened', 'blue', 'purple'].map(n => 'eye-' + n + '.png'), ...['tome', 'grimoire', 'book'].flatMap(n => ['cover-' + n + '.jpg', 'spine-' + n + '.jpg']), 'art0.jpg', 'art1.jpg', 'art2.jpg', 'ring-gold.png'];
+  const names = [...['aurum', 'nimbus', 'midnight', 'vulpes'].map(n => 'face-' + n + '.png'), ...['opened', 'blue', 'purple'].map(n => 'eye-' + n + '.png'), ...['tome', 'grimoire', 'book'].flatMap(n => ['cover-' + n + '.jpg', 'spine-' + n + '.jpg']), 'art0.jpg', 'art1.jpg', 'art2.jpg', 'friends.jpg', 'ring-gold.png'];
   await Promise.all(names.map(async n => { const t = await L.loadAsync(base + n); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (n === 'ring-gold.png') t.flipY = false; out[n.replace(/\..*/, '')] = t; }));
   return out;
 };

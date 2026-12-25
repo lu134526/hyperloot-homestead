@@ -163,7 +163,7 @@ export function makeDwarf({ route, free, floorAt, indoors, swing, hens }) {
   }
   const o = {
     digs: true, lean: 0, help: null, get task() { return step?.task || null; }, stop() { clear(); idle = 0.5; }, hand(v) { g.updateWorldMatrix(true, true); return m.right.wr.getWorldPosition(v); },
-    group, g, events, up: false, x: spot[0], y: spot[1], z: spot[2], a: SHOW, pal: { food: 0, dug: 0, made: 0 }, full: false, hit: at(3.1, 0.25, 0.4), hero: null, yaw: 0.8, taken: false, riding: 0, dancing: null, pause: 0,
+    group, g, events, head: m.head, helmet: m.helmet, up: false, x: spot[0], y: spot[1], z: spot[2], a: SHOW, pal: { food: 0, dug: 0, made: 0 }, full: false, hit: at(3.1, 0.25, 0.4), hero: null, yaw: 0.8, taken: false, riding: 0, dancing: null, pause: 0,
     busy: () => o.pal.food > 0 && !o.full && o.digs, atWork: () => !o.up && !step && !todo.length,
     feed() { eat = 3.2; helped = games = 0; if (o.up && !step?.paid && perch === 0) { clear(); idle = 0.5; } }, cheer() { glad = 1.4; }, hail() { if (!o.dancing && perch === 0) o.pause = 7; }, play(name) { clear(); play(name); },
     stand, seen,

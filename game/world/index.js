@@ -15,6 +15,7 @@ import { makeBunny } from './bunny.js';
 import { makeCat } from './cat.js';
 import { makeGuest } from './guest.js';
 import { makeDecor } from './decor.js';
+import { makeFeast } from './feast.js';
 import { makeOre } from './ore.js';
 import { makeDwarf } from './dwarf.js';
 import { makeHive } from './hive.js';
@@ -106,10 +107,11 @@ export function createWorld(art) {
   const tallAt = (x, z, r) => { let c = 0; for (let i = 0; i < n; i++) { const a = pos[i * 3] - x, b = pos[i * 3 + 2] - z; if (a * a + b * b < r * r && cut.array[i] > 0.6) c++; } return c; };
 
   const decor = makeDecor({ parent: root, free, route, home, cover, garden, art, setExtra(list, walk = true) { extra = list; if (walk) route.refresh(); }, clearGrass, preview, cherry: air.userData.cherry });
+  const feast = makeFeast({ parent: root, home, dwarf, guest });
 
   return {
-    root, air, sky, home, ore, dwarf, hive, pos, mow, flatten, tallAt, chores, decor, bunny, tom, guest, coop: animate, swing, cover, ride(on) { ridden = on; },
-    moving: [hive.group, ore.group, dwarf.group, swing, critters, pond, decor.group, ...home.moving],
+    root, air, sky, home, ore, dwarf, hive, pos, mow, flatten, tallAt, chores, decor, feast, bunny, tom, guest, coop: animate, swing, cover, ride(on) { ridden = on; },
+    moving: [hive.group, ore.group, dwarf.group, swing, critters, pond, decor.group, feast.group, ...home.moving],
     light: { key: '#ffd9a0', power: 4.1, rim: '#ff8fa8', rimPower: 0.55, fill: '#aab4ff', fillPower: 1, sky: '#9fb4ff', earth: '#8f6a78', skyPower: 1.4, rays: ['#ffc47c', '#ffefc8'], pool: [3.4, 2.7, 1.9] },
     lamps: [
       ['#ffb45a', 6.5, 4.8, [hx + 0.5, 1.7, hz + 0.5]], // the room, and a little of the porch
@@ -119,7 +121,7 @@ export function createWorld(art) {
     grow({ block, sprout, after }) { block(cube); after(water, 1.15); after(ore.group, 1.6); after(dwarf.group, 1.6); sprout(garden, 1.0); sprout(home.house, 1.15); sprout(oak, 1.3); sprout(hive.group, 1.5); },
     update(time, dt, age, yaw, laid, near) {
       animate(time, dt, age, chores.rate.eggs); bunny.update(time, dt, age); guest.update(time, dt, age);
-      const on = Math.max(ridden, dwarf.riding); swingT += dt * (1.25 + on * 0.75); swing.rotation.set(Math.sin(swingT) * (0.2 + on * 0.16), 0, Math.sin(time * 1.5) * 0.05 * (1 - on)); decor.update(time, dt, age);
+      const on = Math.max(ridden, dwarf.riding); swingT += dt * (1.25 + on * 0.75); swing.rotation.set(Math.sin(swingT) * (0.2 + on * 0.16), 0, Math.sin(time * 1.5) * 0.05 * (1 - on)); decor.update(time, dt, age); feast.update(time, dt, age);
       pond.visible = age > 2.2; chores.update(time, dt); ore.update(time, dt); dwarf.update(time, dt); hive.update(time, dt);
       const off = home.update(dt, yaw, laid, near); air.userData.smoke.visible = off < 0.05; tom.update(time, dt, age, off);
       if (growing) { let any = 0; for (let i = 0; i < n; i++) if (cut.array[i] < lim[i]) { any = 1; if ((back[i] -= dt * chores.rate.grass) < 0) cut.array[i] = Math.min(lim[i], cut.array[i] + dt * 0.03); } cut.needsUpdate = true; growing = any; }
