@@ -241,7 +241,7 @@ function aim() {
 }
 
 // ---------------------------------------------------------------- controls
-const ray = new THREE.Ray(), spot = new THREE.Vector3(), fingers = new Map(), keys = new Set(); let press = null, pinch = 0;
+const ray = new THREE.Ray(), spot = new THREE.Vector3(), fingers = new Map(), keys = new Set(); let press = null, pinch = 0, steer = null; // steer: where the finger rests that he walks after
 function hillHit() { // does the ray meet the hill over the house?
   if (!ray.intersectBox(world.solid, spot)) return false; const p = spot, d = ray.direction; for (let i = 0; i < 90; i++) { if (p.y < 0) return false; if (p.z < HOUSE.z + HOUSE.d / 2 + .15 && p.y < hillY(p.x, p.z)) return true; p.addScaledVector(d, .08); } return false;
 }
@@ -267,26 +267,31 @@ function pace(ms) { // average over 60 frames; long gaps are a hidden tab, not a
 }
 function setClose(on) { view.close = on; view.tZoom = on ? 2.5 : 1; $('near').setAttribute('aria-pressed', on); }
 function cast() { if (me.cast > 0 || below) return; if (!world.stage) { if (me.job?.kind !== 'mow') endJob(); if (me.perch > 0) return; if (me.stamina < 1) { popup('Too tired'); return; } spend(COST.mow); } hear('cast'); me.spell = null; me.cast = 0.001; me.hit = false; me.path = []; }
-canvas.addEventListener('pointerdown', (e) => { if (e.button) return; press = fingers.size ? null : { x: e.clientX, y: e.clientY, at: performance.now() }; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); view.vYaw = 0; pinch = 0; });
+canvas.addEventListener('pointerdown', (e) => { if (e.button) return; steer = null; press = fingers.size ? null : { x: e.clientX, y: e.clientY, at: performance.now() }; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); view.vYaw = 0; pinch = 0; });
 let mouse = null, hot2 = null, flash = 0; canvas.addEventListener('pointerleave', () => { mouse = null; });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') mouse = [e.clientX, e.clientY];
-  const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+  const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; if (steer) { steer.x = f.x; steer.y = f.y; return; }
   if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) below ? deep.zoomBy(d / pinch) : view.tZoom = clamp(view.tZoom * d / pinch, .65, 4.5); pinch = d; return; }
-  if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return; if (below) { const k = 4.2 / Math.min(innerWidth, innerHeight); deep.turnBy(-dx * k, dy * k * .7); return; }
+  if (press && !press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return; if (press) press.moved = true; if (below) { const k = 4.2 / Math.min(innerWidth, innerHeight); deep.turnBy(-dx * k, dy * k * .7); return; }
   const k = 4.2 / Math.min(innerWidth, innerHeight); wayBack = null; view.tYaw -= dx * k; view.tPitch = clamp(view.tPitch + dy * k * .7, .16, 1.25);
 });
-const release = (e) => { fingers.delete(e.pointerId); pinch = 0; };
+const release = (e) => { fingers.delete(e.pointerId); pinch = 0; steer = null; }; canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+const STEER = 20, LONG = 380; // STEER: seconds he waits after a walk before he goes back to his chores;  LONG: a press of that many ms means: walk this way
+function lead() { // finger or mouse held down: he walks towards it, and it may move about. A drag that starts at once still turns the camera
+  if (!steer) { if (!press || press.moved || fingers.size !== 1 || below || place || trying || performance.now() - press.at < LONG) return null; steer = { x: press.x, y: press.y }; press = null; endJob(); me.path = []; mark.visible = false; }
+  me.hold = STEER; const r = canvas.getBoundingClientRect(), p = spot.set(me.x, me.y + .4, me.z).project(camera), dx = steer.x - r.left - (p.x + 1) / 2 * r.width, dy = (steer.y - r.top - (1 - p.y) / 2 * r.height) / Math.max(.3, Math.sin(view.pitch)); return Math.hypot(dx, dy) < 16 ? null : [right.x * dx + Math.sin(view.yaw) * dy, right.z * dx + Math.cos(view.yaw) * dy];
+}
 canvas.addEventListener('pointerup', (e) => {
-  const p = press; press = null; release(e); if (below) { if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) deep.tap(e.clientX, e.clientY); return; }
+  const p = steer ? null : press; press = null; release(e); if (below) { if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) deep.tap(e.clientX, e.clientY); return; }
   if (p && place && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) { pick(e.clientX, e.clientY, true); shift(...roomNear(spot.x, spot.z, .12, 40)); return; }
-  if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6 && performance.now() - p.at < 500) { const aim2 = !world.stage && target(e.clientX, e.clientY); if (aim2) { if (e.pointerType !== 'mouse') { hot2 = aim2; flash = .7; } if (aim2.act) { endJob(); me.hold = HOLD; if (aim2.act()) return; } } const t = pick(e.clientX, e.clientY); if (t) { if (world.stage) setAuto(false); else { endJob(); me.hold = HOLD; } const tall = !world.stage && !map.indoors(me.x, me.z) && !map.indoors(...t) && me.stamina >= 1 && !full('grass') && world.tallAt(...t, 1.05) > 30; if (tall) startJob('mow', { at: t, left: 1 }); if (tall ? me.path.length : go(...t)) { const q = me.path[me.path.length - 1]; mark.position.set(q[0], map.floorAt(...q) + .06, q[1]); mark.visible = true; } }  }
+  if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6 && performance.now() - p.at < LONG + 120) { const aim2 = !world.stage && target(e.clientX, e.clientY); if (aim2) { if (e.pointerType !== 'mouse') { hot2 = aim2; flash = .7; } if (aim2.act) { endJob(); me.hold = HOLD; if (aim2.act()) return; } } const t = pick(e.clientX, e.clientY); if (t) { if (world.stage) setAuto(false); else { endJob(); me.hold = STEER; } const tall = !world.stage && !map.indoors(me.x, me.z) && !map.indoors(...t) && me.stamina >= 1 && !full('grass') && world.tallAt(...t, 1.05) > 30; if (tall) startJob('mow', { at: t, left: 1 }); if (tall ? me.path.length : go(...t)) { const q = me.path[me.path.length - 1]; mark.position.set(q[0], map.floorAt(...q) + .06, q[1]); mark.visible = true; } }  }
 });
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (below) { deep.zoomBy(Math.exp(-e.deltaY * (e.deltaMode ? .036 : .0013))); return; } view.tZoom = clamp(view.tZoom * Math.exp(-e.deltaY * (e.deltaMode ? .036 : .0013)), .65, 4.5); }, { passive: false });
 const WALK = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', (e) => { if (WALK[e.code]) { e.preventDefault(); keys.add(e.code); if (below) return; if (world.stage) { if (me.auto) setAuto(false); } else { endJob(); me.hold = HOLD; } me.path = []; } else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); cast(); } });
-addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); steer = press = null; });
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { const k = b.dataset.mode; setMode(k in NEED ? flip(me.mode, k) : k === 'off' && me.mode === 'off' ? lastMode : k); save(); }; }); $('near').onclick = () => setClose(!view.close); $('look').onclick = () => setLook(!hd);
 $('home').onclick = () => { if (world.event) { world.event(); return; } endJob(); me.hold = HOLD; map.indoors(me.x, me.z) ? go(-1.6, 1.0, .5) : go(HOUSE.x - .35, HOUSE.z + .4, 0); };
 const armory = (on) => { fitting(false); $('doll').hidden = true; $('outfit').setAttribute('aria-expanded', false); $('armory').hidden = !on; $('gear').setAttribute('aria-expanded', on); if (on) forge(); };
@@ -301,7 +306,7 @@ function live(dt) {
   brimming(dt);
   let sx = 0, sz = 0;
   for (const k of keys) { const [a, b] = WALK[k]; sx += right.x * a + Math.sin(view.yaw) * -b; sz += right.z * a + Math.cos(view.yaw) * -b; }
-  const l = Math.hypot(sx, sz); let want = 0;
+  const led = lead(); if (led) [sx, sz] = led; const l = Math.hypot(sx, sz); let want = 0;
   if (me.cast > 0) {
     me.cast += dt / 1.15 * (gift?.haste || 1);
     if (me.spell) {
@@ -372,7 +377,8 @@ const GROW = 1.7, TOP = 10, UPS = [
 const level = (id) => clamp(Math.floor(me.up[id] || 0), 0, TOP), power = (id, l = level(id)) => 1 + UPS.find((u) => u.id === id).step * l;
 const price = (u) => Object.entries(u.cost).map(([k, n]) => { const v = n * GROW ** level(u.id); return [k, k === 'coins' ? Math.round(v / 5) * 5 : Math.round(v)]; }), pays = (u) => price(u).every(([k, n]) => me[k] >= n), num = (n) => n.toLocaleString('en-US'), UNIT = { coins: 'coins', grass: 'grass', fish: 'fish', veg: 'veg', eggs: 'eggs', eth: 'Etherite', comb: 'honeycombs' };
 const unit = (k, n) => n === 1 && { eggs: 'egg', comb: 'honeycomb' }[k] || UNIT[k];
-const pacing = () => SPEED * (gift?.speed || 1) * (world.stage ? 1.2 : power('walk')) * (1 + bonus('walk'));
+const pacing = () => SPEED * (me.hold > 0 && !world.stage ? 1.6 : 1) * // quicker when somebody tells him where to go
+  (gift?.speed || 1) * (world.stage ? 1.2 : power('walk')) * (1 + bonus('walk'));
 const packed = () => ({ v: 2, at: Date.now(), tour: me.tour, pin: me.pin, mode: me.mode, stamina: Math.round(me.stamina), coins: me.coins, grass: me.grass, fish: me.fish, veg: me.veg, eggs: me.eggs, eth: me.eth, comb: me.comb, potions: me.potions, meals: me.meals, even: me.even, sells: me.sells, locks: me.locks, fits: me.fits, fit: me.fit, made: me.made, tools: me.tools, life: +me.life.toFixed(3), crew: me.crew, up: me.up, gear: me.gear, book: me.book, own: me.own, put: me.put, look: me.look, pal: me.pal, box: me.box, deep: me.deep, hive: [MAPS.cottage.world.hive.n, Math.round(MAPS.cottage.world.hive.t)] });
 function save() { if (halted) return; try { localStorage.setItem('hl-save', JSON.stringify(packed())); savedAt = Date.now(); } catch {} }
 function popup(text, x = me.x, y = me.y + 1.55, z = me.z, big = false) {
@@ -806,7 +812,8 @@ function howto2(on) {
   $('howto').innerHTML = `<h2>How to play</h2><p>He lives here on his own: he works, eats and sleeps by himself. Leave the game open and enjoy, or lend a hand.</p><dl>${[
     [iconOf('grass'), 'Choose his chores', 'The buttons at the top left. Gold means he does it.'],
     [sign2('<circle cx="22" cy="13" r="8"/><circle cx="22" cy="13" r="2" fill="currentColor"/><path d="M22 25v4M11 23l-3 3M33 23l3 3"/>'), 'Tap to send him', 'Tall grass, the pond, vegetables, hens, or any place.'],
-    [sign2('<path d="M6 16h32M12 9l-7 7 7 7M32 9l7 7-7 7"/>'), 'Drag to look around', 'Scroll or pinch to come closer.'],
+    [sign2('<path d="M22 3v26M9 16h26M18 7l4-4 4 4M18 25l4 4 4-4M13 12l-4 4 4 4M31 12l4 4-4 4"/>'), 'Hold to walk', 'Press and hold: he follows. Or use W A S D. Left alone, he goes back to work.'],
+    [sign2('<path d="M6 16h32M12 9l-7 7 7 7M32 9l7 7-7 7"/>'), 'Drag to turn the view', 'Scroll or pinch to come closer.'],
     [iconOf('coins'), 'Spend what he gathers', 'The Shop always shows what to upgrade next.'],
   ].map(([i, a, b]) => `<div>${i}<dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${me.tour < 9 ? '<p>More buttons appear as you go along.</p>' : ''}<button>${me.tour === 0 ? 'Let\'s go' : 'Got it'}</button>`; $('howto').hidden = false;
 }
@@ -1266,9 +1273,9 @@ function breathe(dt, moving) { // stamina outside of the chores, and the panel t
     for (const e of world.coop.eggs) if (e.kind.id === 'golden') throwBit(e.x + (rand() - .5) * .25, .3, e.z + (rand() - .5) * .25, rand() < .5 ? '#ffd45e' : '#ffffff', .8);
   }
   if (me.life < 1 && !below) heal(dt / (resting() && me.perch >= 1 ? 150 : 600)); if (moving) spend(COST.walk * dt); else if (!me.job && !me.cast) me.stamina = Math.min(100, me.stamina + dt * .1 * power('rest') * (1 + bonus('rest')));
-  if (me.hold > 0 && !keys.size && !me.path.length && !me.job && !me.cast) me.hold -= dt; else if (keys.size) me.hold = HOLD;
+  if (me.hold > 0 && !keys.size && !steer && !me.path.length && !me.job && !me.cast) me.hold -= dt; else if (keys.size) me.hold = STEER;
   for (const h of world.coop.hens) if (h.bump) { h.bump = false; hear('land', h); popup('Pop!', h.x, .6, h.z); for (let i = 0; i < 12; i++) throwBit(h.x, .2, h.z, i % 3 ? '#fffaf0' : '#e8dccc', 1.2); }
-  if (frames % 8) return; if (frames % 64 === 0 && !$('descent').hidden) placard(); const j = me.job, left = Math.round(me.stamina), text = j ? j.kind === 'eggs' && j.hen && j.there ? 'Zapping a hen' : j.kind === 'cook' && j.dish === 'comb' && j.there ? 'Brewing a potion' : j.eat ? 'Having a meal' : j.idle && j.there ? { mow: 'Waiting for grass', fish: 'Waiting for fish', garden: 'Waiting for vegetables', eggs: 'Waiting for the hens', dig: 'Waiting for Etherite', honey: heaven.rain > .3 ? 'Waiting for the rain to stop' : 'Waiting for honeycombs' }[only()] || 'Taking a break' : DOING[j.kind][j.there ? 1 : 0] : me.cast ? 'Casting' : moving ? 'Walking' : me.auto && me.hold <= 0 ? 'Looking around' : 'Waiting for you';
+  if (frames % 8) return; if (frames % 64 === 0 && !$('descent').hidden) placard(); const j = me.job, left = Math.round(me.stamina), text = j ? j.kind === 'eggs' && j.hen && j.there ? 'Zapping a hen' : j.kind === 'cook' && j.dish === 'comb' && j.there ? 'Brewing a potion' : j.eat ? 'Having a meal' : j.idle && j.there ? { mow: 'Waiting for grass', fish: 'Waiting for fish', garden: 'Waiting for vegetables', eggs: 'Waiting for the hens', dig: 'Waiting for Etherite', honey: heaven.rain > .3 ? 'Waiting for the rain to stop' : 'Waiting for honeycombs' }[only()] || 'Taking a break' : DOING[j.kind][j.there ? 1 : 0] : me.cast ? 'Casting' : moving ? 'Walking' : me.auto && me.hold <= 0 ? 'Looking around' : me.auto && !trying ? `Back to work in ${Math.ceil(me.hold)} s` : 'Waiting for you';
   if ($('doing').textContent !== text) $('doing').textContent = text; $('left').textContent = left; $('hp').textContent = `${hp()} / ${maxHp()}`; { const n = me.meals.fish + me.meals.eggs + me.meals.veg; for (const [id, v] of [['qfoods', n], ['qsips', me.potions]]) if ($(id).textContent !== String(v)) { $(id).textContent = v; $(id).parentNode.classList.toggle('none', !v); } } $('hpbar').style.transform = `scaleX(${me.life})`; crewLook(); { const l = rank(), t = `Level ${l.level}`; if ($('lv').textContent !== t) $('lv').textContent = t; $('lvbar').style.transform = `scaleX(${l.next ? l.xp / l.next : 1})`; $('rank').title = l.next ? `${num(l.xp)} of ${num(l.next)} EXP. It comes from the dungeon. Every level: +${LEVEL_HP} HP and +1% damage` : 'The highest level'; } $('fill').style.transform = `scaleX(${me.stamina / 100})`; $('life').classList.toggle('low', left < 25); $('life').classList.toggle('rest', !!resting() && me.perch > .5);
 }
 // body, seat and tools for the job at hand
