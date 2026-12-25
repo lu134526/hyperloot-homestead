@@ -3,22 +3,24 @@ import { THREE, rng, lerp, clamp, smooth, noise, cnv, tex, normalFrom, surf, tub
 import { CHEST, WAIST, HEAD, HAND, FOOT } from './gear.js';
 import { arm, weapon, pickaxe, sickle } from './weapons.js';
 import { crown } from './aura.js';
+import { RING } from './ring.js';
 import { DANCES, moves } from './world/dance.js';
 const { sin, cos, PI, abs, max, min, sqrt } = Math;
 let slot = ''; // the piece of gear being built, noted on every mesh
+const RING_SIZE = .64; // of the size it has in its own file
 export const mesh = (g, m, name) => { const o = new THREE.Mesh(g, m); o.userData.slot = slot; o.castShadow = o.receiveShadow = true; if (name) o.name = name; return o; };
 export const node = (name, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.name = name; g.position.set(x, y, z); return g; };
 
 export const OUTFITS = [
-  { id: 'obsidian', th: 'Obsidian', face: 'aurum', eye: 'opened', book: 'tome', kind: 'stone', robe: '#7b7e86', robe2: '#3b3c40', trim: null, cape: null, hood: '#6d7078', hoodIn: '#17171a', scarf: '#2a2826', glove: '#6b6e76', boot: '#7b7e86', cuff: '#8d9098', ring: '#151517', gem: '#1fae4b', hem: .3 },
-  { id: 'crimson', th: 'Crimson', face: 'vulpes', eye: 'opened', book: 'tome', kind: 'red', robe: '#b32835', robe2: '#6d0913', trim: 1, cape: '#bd2130', hood: '#a8525e', hoodIn: '#6a2b38', scarf: '#3f6cb0', glove: '#5d5148', boot: '#7b532c', cuff: '#94693c', ring: '#f0b12e', crown: 1, gem: '#e2202c', hem: .16, back: '#345fa8' },
-  { id: 'divine', th: 'Divine', tribe: 1, face: 'nimbus', eye: 'blue', book: 'grimoire', kind: 'white', robe: '#efe5d3', robe2: '#f8eedc', trim: 1, cape: '#f3ead9', hood: '#efe6d6', hoodIn: '#a99d8c', scarf: '#f2e8d6', glove: '#e2cfb4', boot: '#ecdcc2', cuff: '#d98a2c', ring: '#aab7c2', gem: '#17b04c', hem: .2, back: '#f2e8d6' },
-  { id: 'arcane', th: 'Arcane', face: 'midnight', eye: 'purple', book: 'book', kind: 'plum', robe: '#5f4853', robe2: '#13697f', trim: 1, cape: '#157299', hood: '#147aa4', hoodIn: '#0b3b54', scarf: '#7b3a4c', glove: '#a92a33', boot: '#94252c', cuff: '#d9932a', ring: '#9fd0c8', gem: '#2f6ff0', hem: .46, back: '#5e2c3c' },
-  { id: 'demon', th: 'Demon', tribe: 1, face: 'midnight', eye: 'opened', tint: '#ff5a3c', book: 'grimoire', kind: 'demon', glove: '#5c5a62', boot: '#17131b', cuff: '#17131b', ring: '#2b2430', gem: '#d8263a', hem: .66, glow: '#ff5a4a' },
-  { id: 'dragon', th: 'Dragon', tribe: 1, face: 'aurum', eye: 'opened', book: 'tome', kind: 'dragon', glove: '#a32c30', boot: '#a32c30', cuff: '#5a1319', ring: '#e0912c', gem: '#ffb52e', hem: .6, glow: '#ff9a3c' },
-  { id: 'chain', th: 'Chain Mail', tribe: 1, face: 'midnight', eye: 'blue', book: 'book', kind: 'chain', glove: '#94969b', boot: '#94969b', cuff: '#a4583f', ring: '#b9bec6', gem: '#3f7ff0', hem: .66, glow: '#9fd8ff' },
+  { id: 'obsidian', th: 'Obsidian', face: 'aurum', eye: 'opened', book: 'tome', kind: 'stone', robe: '#7b7e86', robe2: '#3b3c40', trim: null, cape: null, hood: '#6d7078', hoodIn: '#17171a', scarf: '#2a2826', glove: '#6b6e76', boot: '#7b7e86', cuff: '#8d9098', gem: '#1fae4b', hem: .3 },
+  { id: 'crimson', th: 'Crimson', face: 'vulpes', eye: 'opened', book: 'tome', kind: 'red', robe: '#b32835', robe2: '#6d0913', trim: 1, cape: '#bd2130', hood: '#a8525e', hoodIn: '#6a2b38', scarf: '#3f6cb0', glove: '#5d5148', boot: '#7b532c', cuff: '#94693c', gem: '#e2202c', hem: .16, back: '#345fa8' },
+  { id: 'divine', th: 'Divine', tribe: 1, face: 'nimbus', eye: 'blue', book: 'grimoire', kind: 'white', robe: '#efe5d3', robe2: '#f8eedc', trim: 1, cape: '#f3ead9', hood: '#efe6d6', hoodIn: '#a99d8c', scarf: '#f2e8d6', glove: '#e2cfb4', boot: '#ecdcc2', cuff: '#d98a2c', gem: '#17b04c', hem: .2, back: '#f2e8d6' },
+  { id: 'arcane', th: 'Arcane', face: 'midnight', eye: 'purple', book: 'book', kind: 'plum', robe: '#5f4853', robe2: '#13697f', trim: 1, cape: '#157299', hood: '#147aa4', hoodIn: '#0b3b54', scarf: '#7b3a4c', glove: '#a92a33', boot: '#94252c', cuff: '#d9932a', gem: '#2f6ff0', hem: .46, back: '#5e2c3c' },
+  { id: 'demon', th: 'Demon', tribe: 1, face: 'midnight', eye: 'opened', tint: '#ff5a3c', book: 'grimoire', kind: 'demon', glove: '#5c5a62', boot: '#17131b', cuff: '#17131b', gem: '#d8263a', hem: .66, glow: '#ff5a4a' },
+  { id: 'dragon', th: 'Dragon', tribe: 1, face: 'aurum', eye: 'opened', book: 'tome', kind: 'dragon', glove: '#a32c30', boot: '#a32c30', cuff: '#5a1319', gem: '#ffb52e', hem: .6, glow: '#ff9a3c' },
+  { id: 'chain', th: 'Chain Mail', tribe: 1, face: 'midnight', eye: 'blue', book: 'book', kind: 'chain', glove: '#94969b', boot: '#94969b', cuff: '#a4583f', gem: '#3f7ff0', hem: .66, glow: '#9fd8ff' },
 ];
-const BARE = { id: 'none', th: 'No armour', face: 'aurum', eye: 'blue', kind: 'bare', glove: '#83868c', boot: '#74777d', cuff: '#4b4d52', ring: '#8b8d92', gem: '#3f7ff0', hem: .66 }; // nothing worn: the robot itself
+const BARE = { id: 'none', th: 'No armour', face: 'aurum', eye: 'blue', kind: 'bare', glove: '#83868c', boot: '#74777d', cuff: '#4b4d52', gem: '#3f7ff0', hem: .66 }; // nothing worn: the robot itself
 export const SLOTS = ['head', 'chest', 'waist', 'hand', 'foot'];
 // what each piece is called; the four tribes use the item names from Loot
 export const ITEMS = {
@@ -269,12 +271,10 @@ export function makeHero(gear, art) {
   const plain = o.kind === 'bare'; if (!plain) { am.add(mesh(new THREE.OctahedronGeometry(.045, 0).scale(.85, 1.25, .8), flat(o.gem, .12, .1, { emissive: o.gem, emissiveIntensity: .55, flatShading: true }), 'Gem'));
   for (const q of [[.3, .5, .4], [1.2, .2, -.6], [-.5, 1.1, .2]]) am.add(mesh(new THREE.TorusGeometry(.056, .0075, 6, 22).rotateX(q[0]).rotateY(q[1]).rotateZ(q[2]), gold, 'AmuletWire')); }
 
-  // halo / crown
+  // the gold ring: always there, whatever he wears
   const ring = N.ring = node('Ring', 0, 2, 0); body.add(ring);
-  const rm = flat(o.ring, .28, o.kind === 'stone' ? .5 : .9, { flatShading: true, emissive: o.ring, emissiveIntensity: o.kind === 'stone' ? 0 : .22 });
-  if (!plain) ring.add(mesh(new THREE.TorusGeometry(.125, .021, 6, 8).rotateX(PI / 2).scale(1, .8, 1), rm, 'Halo'));
-  if (o.crown) for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * PI; ring.add(mesh(new THREE.ConeGeometry(.034, i % 2 ? .07 : .12, 4).translate(sin(a) * .125, i % 2 ? .04 : .065, cos(a) * .125), rm, 'Spike')); }
-  else if (o.kind !== 'stone' && !plain) for (const a of [.6, 2.4, 4.4]) ring.add(mesh(new THREE.OctahedronGeometry(.016).translate(sin(a) * .17, .01, cos(a) * .17), rm, 'Shard'));
+  { const g = new THREE.BufferGeometry();  g.setIndex(RING.index); for (const [k, n] of [['position', 3], ['uv', 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(RING[k], n)); const f = g.toNonIndexed().scale(RING_SIZE, RING_SIZE, RING_SIZE); f.computeVertexNormals();
+    ring.add(mesh(f, memo('goldring', () => flat('#e8dcd0', .6, .1, { map: art['ring-gold'], emissiveMap: art['ring-gold'], emissive: '#ffffff', emissiveIntensity: .22, side: THREE.DoubleSide })), 'LootRing')); }
 
   // arms: side -1 is the character's right, which holds the weapon
   const armour = !!CHEST[C.kind], plainHand = !HAND[G.kind];
@@ -429,7 +429,7 @@ const V3 = new THREE.Vector3(), E3 = new THREE.Euler();
 
 export const loadArt = async (base = './img/') => {
   const L = new THREE.TextureLoader(), out = {};
-  const names = [...['aurum', 'nimbus', 'midnight', 'vulpes'].map(n => 'face-' + n + '.png'), ...['opened', 'blue', 'purple'].map(n => 'eye-' + n + '.png'), ...['tome', 'grimoire', 'book'].flatMap(n => ['cover-' + n + '.jpg', 'spine-' + n + '.jpg']), 'art0.jpg', 'art1.jpg', 'art2.jpg'];
-  await Promise.all(names.map(async n => { const t = await L.loadAsync(base + n); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; out[n.replace(/\..*/, '')] = t; }));
+  const names = [...['aurum', 'nimbus', 'midnight', 'vulpes'].map(n => 'face-' + n + '.png'), ...['opened', 'blue', 'purple'].map(n => 'eye-' + n + '.png'), ...['tome', 'grimoire', 'book'].flatMap(n => ['cover-' + n + '.jpg', 'spine-' + n + '.jpg']), 'art0.jpg', 'art1.jpg', 'art2.jpg', 'ring-gold.png'];
+  await Promise.all(names.map(async n => { const t = await L.loadAsync(base + n); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (n === 'ring-gold.png') t.flipY = false; out[n.replace(/\..*/, '')] = t; }));
   return out;
 };

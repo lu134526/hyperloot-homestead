@@ -59,7 +59,7 @@ export function makeSound(ctx, level = { music: .6, nature: .6, fx: .7 }, echo =
 
   // ---- the garden: wind in the leaves, water, birds; indoors all of it is muffled and the fire crackles
   const wall = filter('lowpass', 9000, .2, bus.nature), loop = (to, f, q, type) => { const s = ctx.createBufferSource(); s.buffer = hiss; s.loop = true; const g = gain(0, to); s.connect(filter(type, f, q, g)); s.start(0, R() * 2); return g; };
-  const wind = loop(wall, 480, .5, 'lowpass'), brook = loop(wall, 1100, .7, 'bandpass'), fire = loop(bus.nature, 240, .5, 'lowpass'), shower = loop(wall, 2600, .35, 'bandpass'), patter = loop(wall, 700, .4, 'lowpass'); wind.gain.value = .05;
+  const wind = loop(wall, 480, .5, 'lowpass'), brook = loop(wall, 1100, .7, 'bandpass'), fire = loop(bus.nature, 240, .5, 'lowpass'), shower = loop(wall, 1700, .3, 'bandpass'), patter = loop(wall, 520, .4, 'lowpass'); wind.gain.value = .05;
   { const o = ctx.createOscillator(); o.frequency.value = .09; o.connect(gain(.022, wind.gain)); o.start(); }
   const pan = (to, p) => { const n = ctx.createStereoPanner(); n.pan.value = clamp(p, -1, 1); n.connect(to); return n; };
   function bird(t) {
@@ -70,7 +70,7 @@ export function makeSound(ctx, level = { music: .6, nature: .6, fx: .7 }, echo =
   const crackle = (t) => { for (let i = 0; i < 1 + R() * 3; i++) puff(bus.nature, t + R() * .25, between(1500, 4200), .025, between(.05, .16), { q: 2.5, attack: .001 }); };
   const cluck = (to, t, v, n = 2) => { for (let i = 0; i < n; i++) { const f = between(520, 640); tone(to, t + i * .15, f, .08, v, { type: 'triangle', slide: f * .68, attack: .008 }); puff(to, t + i * .15, 1500, .05, v * .35, { q: 3 }); } };
   const cricket = (t, near) => { const to = pan(wall, between(-.8, .8)), f = between(3900, 4500), n = 3 + Math.floor(R() * 3); for (let i = 0; i < n; i++) tone(to, t + i * .062, f, .045, .011 * near, { attack: .012 }); };
-  let nextCricket = 0, nextBar = 0, nextHalf = 0, nextEcho = 0, nextBird = 0, nextDrip = 0, nextSpark = 0;
+  let soak = 0, last = ctx.currentTime, nextCricket = 0, nextBar = 0, nextHalf = 0, nextEcho = 0, nextBird = 0, nextDrip = 0, nextSpark = 0;
   const down = { low: filter('lowpass', 480, .4, cave), soft: filter('lowpass', 900, .4, cave), open: gain(1, cave) }, rumble = loop(bus.nature, 120, .6, 'lowpass');
   function under({ mood, theme }, now, ahead) { // the dungeon: its tune, the hum of the rock, and now and then a sound from somewhere
     if (nextHalf < now) nextHalf = now + .08; while (nextHalf < now + (ahead > 2 ? ahead : .5)) { playCave(down, nextHalf, STEP, mood, theme); nextHalf += STEP * 4; }
@@ -81,7 +81,8 @@ export function makeSound(ctx, level = { music: .6, nature: .6, fx: .7 }, echo =
     if (b) under(dungeon, now, ahead); else { if (nextBar < now) nextBar = now + .15; while (nextBar < now + ahead) { playBar(nextBar); nextBar += BAR; } }
     wall.frequency.setTargetAtTime(inside ? 700 : 9000, now, .4); brook.gain.setTargetAtTime(water * .055, now, .5); fire.gain.setTargetAtTime(inside ? .12 : camp * .1, now, .5);
     if (now > nextBird) { if (nextBird && !b && night < .5 && rain < .2) bird(now + .05); nextBird = now + between(3.5, 11) * (snow > .2 ? 2.5 : 1); }
-    shower.gain.setTargetAtTime(rain * .054, now, .8); patter.gain.setTargetAtTime(rain * (inside ? .12 : .065), now, .8); wind.gain.setTargetAtTime(b ? .02 : snow > .2 ? .03 : .05, now, 1);
+    soak = clamp(soak + (now - last) * (rain > .05 ? 1 / 60 : -1 / 120), 0, 1); last = now; const wet2 = rain * (1 - .65 * soak); // the ear gets used to rain: within a minute it sinks into the background
+    shower.gain.setTargetAtTime(wet2 * .024, now, .8); patter.gain.setTargetAtTime(wet2 * (inside ? .06 : .038), now, .8); wind.gain.setTargetAtTime(b ? .02 : snow > .2 ? .03 : .05, now, 1);
     if (now > nextCricket) { if (nextCricket && night > .5 && rain < .2 && snow < .2) cricket(now + .03, between(.5, 1)); nextCricket = now + between(.7, 2.6); }
     if (now > nextDrip) { if (water > .15) drip(now + .02, .035 * water); nextDrip = now + between(.12, .9); }
     if (now > nextSpark) { if (inside || camp > .3) crackle(now + .02); nextSpark = now + between(.15, 1.1); }

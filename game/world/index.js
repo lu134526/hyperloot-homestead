@@ -13,6 +13,7 @@ import { makeSky } from './sky.js';
 import { withStairs, wayAt, wayY, sideHit } from './stairs.js';
 import { makeBunny } from './bunny.js';
 import { makeCat } from './cat.js';
+import { makeGuest } from './guest.js';
 import { makeDecor } from './decor.js';
 import { makeOre } from './ore.js';
 import { makeDwarf } from './dwarf.js';
@@ -84,6 +85,7 @@ export function createWorld(art) {
   const animate = makeCritters(critters, { route, free, floorAt, indoors, nest: (x, z) => flatten(x, z, 0.34) });
   const bunny = makeBunny({ parent: critters, route, free, floorAt, indoors, chores });
   const tom = makeCat({ parent: critters, route, free, floorAt, indoors, hens: animate.hens, bunny }); animate.cat = tom.cat;
+  const guest = makeGuest({ parent: critters, route, free, floorAt, indoors, hens: animate.hens });
   const dwarf = makeDwarf({ route, free, floorAt, indoors, swing, hens: animate.hens }); root.add(dwarf.group);
   const hive = makeHive(); root.add(hive.group);
   let ridden = 0, swingT = 0;
@@ -106,7 +108,7 @@ export function createWorld(art) {
   const decor = makeDecor({ parent: root, free, route, home, cover, garden, art, setExtra(list, walk = true) { extra = list; if (walk) route.refresh(); }, clearGrass, preview, cherry: air.userData.cherry });
 
   return {
-    root, air, sky, home, ore, dwarf, hive, pos, mow, flatten, tallAt, chores, decor, bunny, tom, coop: animate, swing, cover, ride(on) { ridden = on; },
+    root, air, sky, home, ore, dwarf, hive, pos, mow, flatten, tallAt, chores, decor, bunny, tom, guest, coop: animate, swing, cover, ride(on) { ridden = on; },
     moving: [hive.group, ore.group, dwarf.group, swing, critters, pond, decor.group, ...home.moving],
     light: { key: '#ffd9a0', power: 4.1, rim: '#ff8fa8', rimPower: 0.55, fill: '#aab4ff', fillPower: 1, sky: '#9fb4ff', earth: '#8f6a78', skyPower: 1.4, rays: ['#ffc47c', '#ffefc8'], pool: [3.4, 2.7, 1.9] },
     lamps: [
@@ -116,7 +118,7 @@ export function createWorld(art) {
     solid: new THREE.Box3(new THREE.Vector3(hx - 2.75, 0, hz - 2.2), new THREE.Vector3(hx + 2.75, 3.5, hz + Z + 0.15)),
     grow({ block, sprout, after }) { block(cube); after(water, 1.15); after(ore.group, 1.6); after(dwarf.group, 1.6); sprout(garden, 1.0); sprout(home.house, 1.15); sprout(oak, 1.3); sprout(hive.group, 1.5); },
     update(time, dt, age, yaw, laid, near) {
-      animate(time, dt, age, chores.rate.eggs); bunny.update(time, dt, age);
+      animate(time, dt, age, chores.rate.eggs); bunny.update(time, dt, age); guest.update(time, dt, age);
       const on = Math.max(ridden, dwarf.riding); swingT += dt * (1.25 + on * 0.75); swing.rotation.set(Math.sin(swingT) * (0.2 + on * 0.16), 0, Math.sin(time * 1.5) * 0.05 * (1 - on)); decor.update(time, dt, age);
       pond.visible = age > 2.2; chores.update(time, dt); ore.update(time, dt); dwarf.update(time, dt); hive.update(time, dt);
       const off = home.update(dt, yaw, laid, near); air.userData.smoke.visible = off < 0.05; tom.update(time, dt, age, off);

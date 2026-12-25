@@ -14,6 +14,7 @@ import { HIVE } from './world/hive.js';
 import { DECOR, STYLES, BIRDS, FLIES, GUESTS, STARS, defOf } from './world/decor.js';
 import { luck } from './world/chores.js';
 import { BUNNY, TRUST } from './world/bunny.js';
+import { LINES as GUESTS_SAY, MOTTO, LEET, leet } from './world/guest.js';
 import { WAYS } from './world/stairs.js';
 import { EACH } from './world/dwarf.js';
 import { Builder as Prop } from './world/critters.js';
@@ -110,12 +111,15 @@ function compact(root) {
   }
   return root;
 }
+let trying = null; // what he has on in the fitting room. Nothing of it counts, me.gear stays as it is
 function wear(gear) { // { slot: set, ... }: only what changes
-  me.gear = { ...me.gear, ...gear };
-  const h = compact(makeHero(me.gear, art)); h.traverse((m) => { if (m.material && !m.material.userData.glow) { m.material.envMap = sheen; m.material.envMapIntensity = .85; } }); h.scale.setScalar(map.size);
+  me.gear = { ...me.gear, ...gear }; dressUp();
+  const was = gift?.id; bless(); if (gift && gift.id !== was && stage > 5) { popup(`Set complete: ${gift.name}!`, me.x, me.y + 2.1, me.z, true); talk = 0; say(`${gift.text[0].toUpperCase()}${gift.text.slice(1)}.`); } forge(); doll();
+}
+function dressUp() {
+  const h = compact(makeHero(trying || me.gear, art)); h.traverse((m) => { if (m.material && !m.material.userData.glow) { m.material.envMap = sheen; m.material.envMapIntensity = .85; } }); h.scale.setScalar(map.size);
   if (look) { hero.remove(look); look.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); if (!m.material.userData.shared) m.material.dispose(); } }); }
   look = h; hero.add(look);
-  const was = gift?.id; bless(); if (gift && gift.id !== was && stage > 5) { popup(`Set complete: ${gift.name}!`, me.x, me.y + 2.1, me.z, true); talk = 0; say(`${gift.text[0].toUpperCase()}${gift.text.slice(1)}.`); } forge(); doll();
 }
 function bless() { const [best, n] = sets()[0] || ['', 0]; gift = n === 5 ? giftOf(best) : null; }
 const setLine = () => { const [best, n] = sets()[0] || ['', 0]; return gift ? `<b>${gift.name} Lv ${setLv(best)}</b> ${gift.text}${gift.dungeon ? ' (in the dungeon)' : ''}` : n > 1 ? `<b>${nameOf(best)} set ${n} of 5</b> Complete it: ${giftText(best)}` : 'Wear 5 pieces of one set for its bonus'; };
@@ -157,12 +161,12 @@ function forge() { // brings the armory up to date
   const [k, id] = chosen, set = k === 'set', miss = set ? lacking(id) : has(k, id) ? [] : [[k, id]], on = set ? SLOTS.every((q) => me.gear[q] === id) : me.gear[k] === id, w = k === 'weapon' && weapon(id);
   if (w) { const own = has(k, id), l = wl(id), top = own && l >= WTOP, p = costFor(k, id), to = (f) => top || !own ? f(l) : `${f(l)} \u2192 <em class="up">${f(l + 1)}</em>`; $('craft').innerHTML = `${face2(k, id)}<b>${w.name}<i>${`Lv ${l}${on ? ', in use' : ''}`}</i></b><span>Attack ${to((n) => hitOf(w, n))}<br><em class="up">+${Math.round(STRONG * 100 - 100)}% against ${strong(w)}</em>, <em class="down">−${Math.round(100 - WEAK * 100)}% against ${weakTo(w)}</em><br>Best for ${MOODS[ROLE[id]][0]}<br><b class="trick">${TRICKS[id][0]}:</b> ${TRICKS[id][1]}<br><b class="trick">Skill, ${SKILLS[id][0]}:</b> ${SKILLS[id][1]}</span><span>${top ? 'Fully upgraded' : costText(p)}</span><button id="make"${!top && canPay(p) ? ' class="can"' : ' disabled'}>${top ? 'Max' : 'Upgrade'}</button>`; return; }
   const l = set ? setLv(id) : al(k, id), shut = miss.filter((q) => locked(...q)), todo = miss.filter((q) => !locked(...q)), up = miss.length ? [] : behind(k, id), pay = sum(miss.length ? todo : up), rise = (q) => hpOf(q, id, al(q, id) + (up.some(([o]) => o === q) ? 1 : 0)), list = set ? SLOTS : [k], hp0 = list.reduce((n, q) => n + hpOf(q, id), 0), hp1 = list.reduce((n, q) => n + rise(q), 0);
-  $('craft').innerHTML = `${face2(k, id)}<b>${set ? `${nameOf(id)} set` : titleOf(k, id)}<i>${miss.length ? set ? `${5 - miss.length} of 5` : 'Not made yet' : `Lv ${l}${on ? ', wearing' : ''}`}</i></b><span>HP +${hp0}${hp1 > hp0 ? ` \u2192 <em class="up">+${hp1}</em>` : ''}<br><b class="trick">All 5, ${GIFT[id].name}:</b> ${giftText(id, setLv(id), set && up.length > 0)}${GIFT[id].dungeon ? ' (dungeon)' : ''}${set || miss.length ? '' : '<br>The bonus grows with the lowest piece'}</span>${set && miss.length && SECRET.includes(id) ? `<div class="plans">${SLOTS.map((q) => `<span class="${has(q, id) ? 'own' : locked(q, id) ? 'gone' : 'open'}">${SLOT[q]}<b>${has(q, id) ? 'Made' : locked(q, id) ? 'No pattern' : 'Pattern \u2713'}</b></span>`).join('')}</div>` : ''}<span>${shut.length ? `<b class="trick">${set ? `Patterns missing: ${shut.length}` : 'Pattern needed'}.</b> ${howto(id)}` : ''}${pay.eth ? costText(pay) : shut.length ? '' : 'Fully upgraded'}</span><div class="acts">${miss.length ? '' : `<button id="harden"${up.length && canPay(pay) ? ' class="can"' : ' disabled'}>${up.length ? 'Upgrade' : 'Max'}</button>`}<button id="make"${miss.length ? todo.length && canPay(pay) ? ' class="can"' : ' disabled' : ''}>${miss.length ? !todo.length ? 'Locked' : set && todo.length < 5 ? `Craft ${todo.length}` : 'Craft' : on ? 'Take off' : 'Wear'}</button></div>`;
+  $('craft').innerHTML = `${face2(k, id)}<b>${set ? `${nameOf(id)} set` : titleOf(k, id)}<i>${miss.length ? set ? `${5 - miss.length} of 5` : 'Not made yet' : `Lv ${l}${on ? ', wearing' : ''}`}</i></b><span>HP +${hp0}${hp1 > hp0 ? ` \u2192 <em class="up">+${hp1}</em>` : ''}<br><b class="trick">All 5, ${GIFT[id].name}:</b> ${giftText(id, setLv(id), set && up.length > 0)}${GIFT[id].dungeon ? ' (dungeon)' : ''}${set || miss.length ? '' : '<br>The bonus grows with the lowest piece'}</span>${set && miss.length && SECRET.includes(id) ? `<div class="plans">${SLOTS.map((q) => `<span class="${has(q, id) ? 'own' : locked(q, id) ? 'gone' : 'open'}">${SLOT[q]}<b>${has(q, id) ? 'Made' : locked(q, id) ? 'No pattern' : 'Pattern \u2713'}</b></span>`).join('')}</div>` : ''}<span>${shut.length ? `<b class="trick">${set ? `Patterns missing: ${shut.length}` : 'Pattern needed'}.</b> ${howto(id)}` : ''}${pay.eth ? costText(pay) : shut.length ? '' : 'Fully upgraded'}</span><div class="acts">${miss.length ? '' : `<button id="harden"${up.length && canPay(pay) ? ' class="can"' : ' disabled'}>${up.length ? 'Upgrade' : 'Max'}</button>`}<button id="make"${miss.length ? todo.length && canPay(pay) ? ' class="can"' : ' disabled' : ''}>${miss.length ? !todo.length ? 'Locked' : set && todo.length < 5 ? `Craft ${todo.length}` : 'Craft' : on ? 'Take off' : 'Wear'}</button>${miss.length ? '<button id="trial">Try on</button>' : ''}</div>`;
 }
 $('armory').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'make' && chosen[0] === 'mine') { deepen(); return; } if (b.id === 'make' && chosen[0] === 'weapon') { temper(); return; }
-  if (b.id === 'harden') { harden(...chosen); return; }
+  if (b.id === 'harden') { harden(...chosen); return; } if (b.id === 'trial') { const [k, id] = chosen; fitting(true, k === 'set' ? fullSet(id) : { [k]: id }); return; }
   if (b.id === 'make') { const [k, id] = chosen, miss = k === 'set' ? lacking(id) : has(k, id) ? [] : [[k, id]]; if (miss.length) { craft(miss); return; } const slots = k === 'set' ? SLOTS : [k], on = slots.every((q) => me.gear[q] === id); wear(Object.fromEntries(slots.map((q) => [q, on ? '' : id]))); on ? hear('dress') : burst(); save(); return; }
   if (b.dataset.tab) { chosen = b.dataset.tab === 'mine' ? ['mine'] : b.dataset.tab === 'weapon' ? ['weapon', me.gear.weapon || 'shortsword'] : ['set', sets()[0]?.[0] || 'obsidian']; hear('click'); forge(); return; }
   if (!b.dataset.k) return; const { k, id } = b.dataset; chosen = [k, id]; const own = k === 'set' ? !lacking(id).length : has(k, id); // a tap on something of his own puts it on at once
@@ -200,7 +204,7 @@ function listen() {
   $('skies').onclick = () => { sky($('heaven').hidden); $('volume').hidden = true; $('sound').setAttribute('aria-expanded', false); $('sound').setAttribute('aria-pressed', false); }; $('sound').addEventListener('click', () => sky(false)); document.querySelectorAll('[data-sky]').forEach((b) => { b.onclick = () => { heaven.set({ [b.dataset.sky]: b.dataset.v }); chosen(); }; });
   $('hush').onclick = () => { sound.set({ on: !sound.level.on }); show(); };
   document.querySelectorAll('[data-vol]').forEach((r) => { r.oninput = () => sound.set({ [r.dataset.vol]: r.value / 100 }); r.onchange = () => { if (r.dataset.vol === 'fx') hear('egg'); r.blur(); }; }); show();
-  document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b && !b.closest('#armory,#sells,#ups,#next,#dollbody')) hear('click'); });
+  document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b && !b.closest('#armory,#sells,#ups,#next,#dollbody,#fitting')) hear('click'); });
 }
 
 // where a tap leads
@@ -285,7 +289,7 @@ addEventListener('keydown', (e) => { if (WALK[e.code]) { e.preventDefault(); key
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { const k = b.dataset.mode; setMode(k in NEED ? flip(me.mode, k) : k === 'off' && me.mode === 'off' ? lastMode : k); save(); }; }); $('near').onclick = () => setClose(!view.close); $('look').onclick = () => setLook(!hd);
 $('home').onclick = () => { if (world.event) { world.event(); return; } endJob(); me.hold = HOLD; map.indoors(me.x, me.z) ? go(-1.6, 1.0, .5) : go(HOUSE.x - .35, HOUSE.z + .4, 0); };
-const armory = (on) => { $('doll').hidden = true; $('outfit').setAttribute('aria-expanded', false); $('armory').hidden = !on; $('gear').setAttribute('aria-expanded', on); if (on) forge(); };
+const armory = (on) => { fitting(false); $('doll').hidden = true; $('outfit').setAttribute('aria-expanded', false); $('armory').hidden = !on; $('gear').setAttribute('aria-expanded', on); if (on) forge(); };
 $('gear').onclick = () => armory($('armory').hidden); $('shut').onclick = () => { armory(false); $('outfit').focus(); }; $('toDoll').onclick = () => outfit(true); $('deeper').onclick = () => { shop(false); chosen = ['weapon', rig()]; armory(true); }; $('wardrobe').onclick = () => { shop(false); chosen = ['set', sets()[0]?.[0] || 'obsidian']; armory(true); }; addEventListener('keydown', (e) => { if (e.code === 'Escape' && !($('armory').hidden && $('doll').hidden)) { armory(false); $('outfit').focus(); } });
 
 // ---------------------------------------------------------------- the hero's day
@@ -428,7 +432,7 @@ function gain(kind, n, find) { // find: what exactly it was, for the book
   if (find) { found(find); if (find.rare && find.rare !== 'Uncommon') { hear('rare'); burst(false); talk = 0; $('say').hidden = true; wow = 2.7; } } tally();
 }
 // ---- the book: everything that can be found, and how often it was. The first of each kind brings some coins
-const CAT = { id: 'cat', name: 'Sleepy Cat', a: '#f0a050' }, PAGES = [['Fish', FISH], ['Eggs', EGGS], ['Birds', BIRDS], ['Butterflies', FLIES], ['Friends', [CAT, BUNNY, ...GUESTS]], ['Night Sky', STARS], ['Dungeon Monsters', MONSTERS.map((b) => ({ id: `foe:${b.id}`, name: b.name, boss: b }))], ['Dungeon Bosses', BOSSES.map((b, i) => ({ id: `boss:${b.id}`, name: b.name, boss: b, floor: (i + 1) * BOSS_EVERY })).concat(SPECIAL.map((b) => ({ id: `boss:${b.id}`, name: b.name, boss: b })))], ['Monster Cards', [...MONSTERS, ...LORDS].map((m) => ({ id: `card:${m.id}`, name: m.name, card: m }))]], FIRST = { Uncommon: 25, Rare: 60, Legendary: 250 }, ALL = PAGES.flatMap(([, l]) => l);
+const CAT = { id: 'cat', name: 'Sleepy Cat', a: '#f0a050' }, PAGES = [['Fish', FISH], ['Eggs', EGGS], ['Birds', BIRDS], ['Butterflies', FLIES], ['Friends', [CAT, BUNNY, ...GUESTS]], ['Night Sky', STARS], ['Dungeon Monsters', MONSTERS.map((b) => ({ id: `foe:${b.id}`, name: b.name, boss: b }))], ['Dungeon Bosses', BOSSES.map((b, i) => ({ id: `boss:${b.id}`, name: b.name, boss: b, floor: (i + 1) * BOSS_EVERY })).concat(SPECIAL.map((b) => ({ id: `boss:${b.id}`, name: b.name, boss: b })))], ['Garden Visits', LORDS.map((b) => ({ id: `visit:${b.id}`, name: b.name, boss: b, visit: true }))], ['Monster Cards', [...MONSTERS, ...LORDS].map((m) => ({ id: `card:${m.id}`, name: m.name, card: m }))]], FIRST = { Uncommon: 25, Rare: 60, Legendary: 250 }, ALL = PAGES.flatMap(([, l]) => l);
 function found(k) {
   me.book[k.id] = (me.book[k.id] || 0) + 1; if (me.book[k.id] === 1) { const c = FIRST[k.rare] || 10; me.coins += c; diary.news.push(k.name); popup(`New: ${k.name}, +${c} coins`, me.x, me.y + 2.05, me.z, true); $('pages').classList.add('can'); if (!k.rare) hear('coins', null, 8); } if (!$('book').hidden) leaf(); save();
 }
@@ -442,7 +446,7 @@ const ART = {
   Friends: (k) => k === CAT ? picture(k, '') : k === BUNNY ? wrap('<path d="M24 20C16 4 20 0 25 1s5 9 5 17ZM36 18C35 8 37 1 42 2s4 8-2 18Z" fill="#fff4e6"/><path d="M25 16C21 7 22 4 24 4s3 6 3 12ZM38 16c0-7 1-11 3-11s1 6-1 11Z" fill="#f7b0c0"/><ellipse cx="32" cy="26" rx="14" ry="12" fill="#fff4e6"/><path d="M30 27h5l-2.500 3Z" fill="#f59ab0"/><path d="M32.500 30v3" stroke="#c8a89a" stroke-width="1.500"/><path d="M20 34h26l-3 6H23Z" fill="#a86bf0"/>' + eye(26, 24) + eye(39, 24)) : k.id === 'frosty' ? wrap('<circle cx="32" cy="29" r="10" fill="#f4f8ff"/><circle cx="32" cy="14" r="7.500" fill="#f4f8ff"/><path d="M25 8h14M28 8V1h8v7Z" stroke="#4f7fc0" stroke-width="2" fill="#4f7fc0"/><path d="M32 14 41 16 32 17Z" fill="#f58a3c"/><path d="M26 20h12" stroke="#d8483f" stroke-width="3"/><circle cx="29" cy="12" r="1.300" fill="#221822"/><circle cx="35" cy="12" r="1.300" fill="#221822"/>') : k.id === 'fox' ? wrap(`<path d="M42 30Q60 30 58 12 48 18 42 26Z" fill="${k.a}"/><path d="M58 12 52 17 57 21Z" fill="#fff3dc"/><path d="M12 4 21 11 33 11 42 4 42 20 27 35 12 20Z" fill="${k.a}"/><path d="M13 21 27 35 41 21 32 23 27 29 22 23Z" fill="#fff3dc"/>${eye(21, 19)}${eye(33, 19)}<circle cx="27" cy="32" r="2.400" fill="#221822"/>`) : wrap(`<path d="M16 32 12 24 18 23 16 14 24 16 26 7 33 12 39 6 43 13 50 12 50 20 57 22 53 32Z" fill="${k.a}"/><path d="M22 32Q18 22 10 25L3 30Q8 34 22 32Z" fill="#e8c8a0"/>${eye(12, 27)}<circle cx="4" cy="30" r="2.200" fill="#221822"/>`),
   'Night Sky': (k) => k.id === 'planet' ? wrap(`<circle cx="32" cy="20" r="11" fill="${k.a}"/><ellipse cx="32" cy="20" rx="24" ry="6" fill="none" stroke="#fff2d0" stroke-width="3" transform="rotate(-18 32 20)"/>`) : k.id === 'bear' ? wrap('<path d="M6 10 18 14 28 12 38 18 40 30 56 32 56 20 38 18" fill="none" stroke="#8fa4d8" stroke-width="1.500"/>' + [[6, 10], [18, 14], [28, 12], [38, 18], [40, 30], [56, 32], [56, 20]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.800" fill="#fff"/>`).join('')) : wrap(`<path d="M20 28 60 4M24 32 58 14M16 24 50 4" stroke="${k.a}" stroke-width="${k.id === 'comet' ? 4 : 2}" opacity=".55"/><path d="M16 18 19 25 27 26 21 31 23 38 16 34 9 38 11 31 5 26 13 25Z" fill="${k.a}"/>`),
 };
-const bossCard = (k, n) => { const met = n || me.deep.met[k.boss.id]; return `<div class="find${met ? '' : ' none'}">${portrait(k.boss, met)}<b>${met ? k.name : 'Guess who?'}</b><span>${n ? `Beaten ${num(n)}\u00d7` : met ? 'Not beaten yet' : k.floor ? `Floor ${k.floor}` : 'Now and then on any 10th floor'}</span>${met ? `<small>${k.boss.text}</small>` : ''}</div>`; };
+const bossCard = (k, n) => { const met = n || me.deep.met[k.boss.id]; return `<div class="find${met ? '' : ' none'}">${portrait(k.boss, met)}<b>${met ? k.name : 'Guess who?'}</b><span>${k.visit ? n ? k.boss.id === 'skull' ? `${hearts()} ${num(n)}\u00d7` : `Came by ${num(n)}\u00d7` : 'Has not come by yet' : n ? `Beaten ${num(n)}\u00d7` : met ? 'Not beaten yet' : k.floor ? `Floor ${k.floor}` : 'Now and then on any 10th floor'}</span>${met && !k.visit ? `<small>${k.boss.text}</small>` : ''}</div>`; };
 const bossFace = (id, met) => `<img src="./img/boss/${id}.png" alt=""${met ? '' : ' class="none"'}>`;
 const portrait = (m, met) => `<img src="./img/${LORDS.includes(m) ? 'boss' : 'monster'}/${m.id}.png" alt=""${met ? '' : ' class="none"'}>`;
 const cardFace = (m, got = true) => { const met = got || me.deep.met[m.id], big = LORDS.includes(m); return `<div class="card${big ? ' big' : ''}${got ? '' : ' off'}">${portrait(m, met)}<b>${met ? m.name : 'Guess who?'}</b><em>${cardText(m.id)}</em><span>${got ? big ? 'Boss card' : 'Monster card' : 'Rare drop'}</span></div>`; };
@@ -488,6 +492,8 @@ const SAY = {
   dig: ['Shiny.', 'This will make a fine blade.', 'Tap, tap, tap.'],
   full: ['My bag is full!', 'No room left in here.', 'Time to put things away.'], store: ['Everything in its place.', 'Safe and sound.', 'So tidy.'],
   yum: ['Yum!', 'That hit the spot.', 'Better than takeout.'], cook: ['Smells good\u2026', 'Almost done.', 'A pinch of magic.'],
+  reply: ['!gm', 'Yes! !gm to you.', '!gm, my friend.', 'Every single day. !gm'],
+  guest: ['Look who came up!', 'Friend, not foe. Today.', 'Mind the hens, please.', 'Welcome! Shoes off.'],
   bunny: ['Gotcha!', 'So that is where my carrots went.', 'Look at those ears.'], robbed: ['Hey! That was my fish!', 'Come back with that!', 'Bad kitty!'], thief: ['Hey! My vegetables!', 'Come back here!', 'Who is munching?'], cave: ['It hums. Something is behind it.', 'Two weapons should do.', 'So many crystals\u2026'], mine: ['I smell gold.', 'Quite a drop from here.', 'Mind your head.'],
   dance: ['My feet hurt. Again!', 'Nice moves, Kilativ.', 'We should go on tour.'], swing: ['Wheee.', 'I could stay here all day.'], tired: ['So sleepy\u2026', 'I need a nap.'], awake: ['Good as new!', 'Back to it.'], cat: ['Good cat.', 'So fluffy.', 'Boss of the island.'], rare: ['Look at this one!', 'No way!', 'Did you see that?!'],
 };
@@ -722,6 +728,38 @@ $('dollbody').onclick = (e) => {
   if (d.fit) refit(+d.fit); else if (d.part) { part = d.part; hear('click'); doll(); } else if (d.sip) sip(); else if (d.eat) eat(d.eat); else if (d.better) k === 'weapon' ? temper(id, false) : harden(k, id); else if (d.craft) { chosen = [k, id || ORDER.find((q) => !has(k, q) && !locked(k, q)) || 'obsidian']; armory(true); hear('click'); }
   else if (d.take !== undefined) { if (part[0] === 'a') { const l = armsOf(), i = +part[1], o = l.indexOf(d.take); if (o >= 0) l[o] = l[i]; l[i] = d.take; me.deep.arms = l; me.deep.pick = false; hear('dress'); doll(); } else { wear({ [part]: d.take }); gift && d.take && part !== 'weapon' ? burst() : hear('dress'); tally(); } save(); }
 };
+// ---- the fitting room: he puts on whatever is tapped, also what he does not have yet. It is only for looking
+let rack = 'set', before = null; const STAND = [-1.55, 1.05], YAW0 = FRONT; // in front of the door, where nothing hides him
+const clearing = () => { for (let i = 0; i < 60; i++) { const q = Math.sqrt(i) * .15, x = STAND[0] + Math.cos(i * 2.4) * q, z = STAND[1] + Math.sin(i * 2.4) * q; if (map.free(x, z)) return [x, z]; } return [me.x, me.z]; };
+const fullOf = (g) => SLOTS.every((k) => g[k] && g[k] === g.head) ? g.head : '';
+function fitting(on, start = null) {
+  if (!on) { if ($('fitting').hidden) return; $('fitting').hidden = true; document.body.classList.remove('trying'); trying = null; view.tZoom = before.zoom; me.hold = 0; if (before.at) { if (!me.job && !me.path.length && Math.hypot(me.x - before.to[0], me.z - before.to[1]) < .1) [me.x, me.z] = before.at; view.tYaw = before.yaw; view.tPitch = before.pitch; } dressUp(); return; }
+  outfit(false); shop(false); sack(false); book(false); decorate(false); descent(false); const small = innerWidth <= 640; before = { zoom: view.tZoom, a: YAW0, yaw: view.tYaw, pitch: view.tPitch, at: null }; view.tZoom = small ? 3 : 3.4; endJob(); me.path = []; me.perch = 0; me.face = null; document.body.classList.add('trying');
+  if (!world.stage) { before.at = [me.x, me.z]; [me.x, me.z] = clearing(); me.a = YAW0; before.to = [me.x, me.z]; view.tYaw = YAW0; view.tPitch = .42; } else before.a = view.tYaw; mark.visible = false; trying = { ...me.gear, ...start }; rack = start && Object.keys(start).length < 5 ? 'mix' : 'set'; $('fitting').hidden = false; dressUp(); hang(); hear('page');
+}
+function pose4() { // he stands still and shows himself. Nobody there for three minutes: he goes back to work
+  me.hold = 1; if (!me.job && !me.path.length) me.a = turn(me.a, before.a, .12); if (Date.now() - touched > 18e4) fitting(false);
+}
+function hang() {
+  const g = trying, all = fullOf(g), b = (k, id, name, on, own) => `<button class="fit${own ? ' own' : ''}" data-k="${k}" data-id="${id}" aria-pressed="${on}" aria-label="${name}" title="${name}">${face2(k, id)}</button>`;
+  document.querySelectorAll('[data-rack]').forEach((q) => q.setAttribute('aria-pressed', q.dataset.rack === rack));
+  $('rail').innerHTML = rack === 'set' ? `<div class="hang">${ORDER.map((id) => `<button class="${lacking(id).length ? '' : 'own'}" data-k="set" data-id="${id}" aria-pressed="${all === id}">${face2('set', id)}${nameOf(id)}</button>`).join('')}</div>`
+    : rack === 'mix' ? SLOTS.map((k) => `<div class="row" role="group" aria-label="${SLOT[k]}"><span>${SLOT[k]}</span>${ORDER.map((id) => b(k, id, titleOf(k, id), g[k] === id, has(k, id))).join('')}</div>`).join('') : `<div class="arms">${WEAPONS.map((w) => b('weapon', w.id, w.name, g.weapon === w.id, false)).join('')}</div>`;
+  const miss = SLOTS.filter((k) => g[k] && !has(k, g[k])), shut = miss.filter((k) => locked(k, g[k])), worn = SLOTS.filter((k) => g[k]), same = [...SLOTS, 'weapon'].every((k) => (g[k] || '') === (me.gear[k] || ''));
+  $('tag').innerHTML = `<div><b>${same ? 'What you wear now' : all ? `${nameOf(all)} set` : 'Your own mix'}</b>${all ? `<em>${GIFT[all].name}:</em> ${giftText(all)}<br>` : ''}${miss.length ? `${miss.length < worn.length ? `You have ${worn.length - miss.length} of these ${worn.length} pieces.` : 'You do not have this yet.'} ${shut.length ? all ? `${howto(all)}.` : 'Demon and Dragon pieces need a pattern from a special boss.' : 'You can make it in the Armory.'}` : same ? 'Tap anything to try it on. Drag beside him to see him from all sides.' : 'All of it is yours.'}</div><button data-act="back"${same ? ' disabled' : ''}>Undo</button><button data-act="${miss.length ? 'get' : 'wear'}"${same ? ' disabled' : ' class="can"'}>${miss.length ? 'Go and get it' : 'Wear it'}</button>`;
+}
+$('tryon').onclick = () => fitting(true); $('endfitting').onclick = () => { fitting(false); $('outfit').focus(); }; addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('fitting').hidden) fitting(false); }); document.addEventListener('visibilitychange', () => { if (document.hidden) fitting(false); });
+$('fitting').onclick = (e) => {
+  const q = e.target.closest('button'), d = q?.dataset; if (!q || !trying) return; const any2 = (l) => l[Math.floor(rand() * l.length)];
+  if (q.id === 'lucky') { trying = { ...Object.fromEntries(SLOTS.map((k) => [k, any2(ORDER)])), weapon: any2(WEAPONS).id }; hear('dress'); }
+  else if (d.rack) { rack = d.rack; hear('click'); hang(); return; }
+  else if (d.act === 'back') { trying = { ...me.gear }; hear('dress'); }
+  else if (d.act === 'wear') { const g = { ...trying }; fitting(false); wear(g); burst(); tally(); save(); outfit(true); return; }
+  else if (d.act === 'get') { const all = fullOf(trying), k = SLOTS.find((s) => trying[s] && !has(s, trying[s])); chosen = all ? ['set', all] : [k, trying[k]]; armory(true); hear('click'); return; }
+  else if (d.k) { trying = { ...trying, ...(d.k === 'set' ? fullSet(d.id) : { [d.k]: trying[d.k] === d.id && d.k !== 'weapon' ? '' : d.id }) }; hear('dress'); } else return;
+  dressUp(); hang(); // the same button keeps the keyboard focus
+  if (d.k) $('rail').querySelector(`[data-k="${d.k}"][data-id="${d.id}"]`)?.focus({ preventScroll: true });
+};
 // ---- what to upgrade next: every possible step is weighed, how much it helps against what it costs. The best one is taken in thought, then the next one is looked for
 const worth = (list) => list.reduce((n, [k, v]) => n + v * (k === 'coins' ? 1 : k === 'eth' ? 12 / perOre() : GOODS[k].coins), 0), asList = (c) => [['eth', c.eth], ['coins', c.coins]];
 const HELPS = { walk: [.35, 'Every chore gets done sooner'], rest: [.6, 'Less time resting, more time for chores'], grass: [.1, 'Grass grows back sooner'], fish: [.12, 'Fish come back sooner'], crops: [.12, 'Vegetables grow back sooner'], eggs: [.12, 'Hens lay again sooner'] };
@@ -758,6 +796,23 @@ function nextUp() { // the list at the top of the shop
   const all = `${html}<h3>Goals</h3>${far.join('')}`; if (nextUp.now !== all) { nextUp.now = all; $('next').innerHTML = all; }
 }
 $('next').onclick = (e) => { const to = e.target.closest('button')?.dataset.go; if (to) { shop(false); $(to).click(); return; } const key = e.target.closest('button')?.dataset.step; if (key) about2(key).buy(); };
+// ---- the menu, and how to play
+const more = (on) => { $('more').hidden = !on; $('menu').setAttribute('aria-expanded', on); };
+$('menu').onclick = () => { const on = $('more').hidden; if (on) { if (!$('volume').hidden) $('sound').click(); if (!$('heaven').hidden) $('skies').click(); } more(on); };
+for (const k of ['how', 'keeper', 'skies', 'sound']) $(k).addEventListener('click', () => more(false)); document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#more,#menu')) more(false); }); document.querySelector('footer').addEventListener('click', () => more(false)); addEventListener('keydown', (e) => { if (e.code === 'Escape') { more(false); howto2(false); } });
+document.querySelectorAll('#modes [data-mode]').forEach((b) => { if (b.dataset.mode in NEED) b.innerHTML = iconOf(NEED[b.dataset.mode]) + b.textContent; });
+function howto2(on) {
+  if (!on) { $('howto').hidden = true; return; } const sign2 = (d) => `<svg viewBox="0 0 44 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  $('howto').innerHTML = `<h2>How to play</h2><p>He lives here on his own: he works, eats and sleeps by himself. Leave the game open and enjoy, or lend a hand.</p><dl>${[
+    [iconOf('grass'), 'Choose his chores', 'The buttons at the top left. Gold means he does it.'],
+    [sign2('<circle cx="22" cy="13" r="8"/><circle cx="22" cy="13" r="2" fill="currentColor"/><path d="M22 25v4M11 23l-3 3M33 23l3 3"/>'), 'Tap to send him', 'Tall grass, the pond, vegetables, hens, or any place.'],
+    [sign2('<path d="M6 16h32M12 9l-7 7 7 7M32 9l7 7-7 7"/>'), 'Drag to look around', 'Scroll or pinch to come closer.'],
+    [iconOf('coins'), 'Spend what he gathers', 'The Shop always shows what to upgrade next.'],
+  ].map(([i, a, b]) => `<div>${i}<dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${me.tour < 9 ? '<p>More buttons appear as you go along.</p>' : ''}<button>${me.tour === 0 ? 'Let\'s go' : 'Got it'}</button>`; $('howto').hidden = false;
+}
+$('how').onclick = () => howto2(true); $('howto').onclick = (e) => { if (e.target.closest('button')) howto2(false); };
+const LATER = { upgrade: 1, quick: 2, mine: 2, outfit: 3, garden: 3, pages: 3, dungeon: 4 }; // from which of the first steps on a button is there
+function reveal() { for (const k in LATER) { const e = $(k), off = !!world.stage && k !== 'pages' || me.tour < LATER[k]; if (e.hidden && !off && stage > 5 && !world.stage) e.classList.add('fresh'); if (e.hidden !== off) e.hidden = off; } }
 // ---- the first steps of a new player, one at a time. Whoever has played before does not see them
 const oreFirst = () => me.eth < 6 ? 'Mine' : 'Show';
 function cutNow() { // sends him to the grass at once
@@ -770,7 +825,7 @@ const TOUR = [
   { text: 'Craft a piece of armour', tip: 'Takes 6 Etherite and 15 coins', label: oreFirst, now: () => [Object.keys(me.made).filter((k) => !k.startsWith('w:')).length, 1], go: () => { if (me.eth < 6) return $('mine').click(); shop(true); aisle('next'); } },
   { text: 'Clear floor 1 of the dungeon', tip: 'Pick the best weapons, then Enter', now: () => [me.deep.best, 1], go: () => descent(true) } ];
 function guide() {
-  while (TOUR[me.tour] && TOUR[me.tour].now()[0] >= TOUR[me.tour].now()[1]) { me.tour++; const end = me.tour >= TOUR.length, c = end ? 50 : 10; me.coins += c; popup(end ? `You know your way around! +${c} coins` : `Well done! +${c} coins`, me.x, me.y + 2.2, me.z, true); hear('better'); $('count').textContent = num(me.coins); if (end) me.tour = 9; }
+  while (TOUR[me.tour] && TOUR[me.tour].now()[0] >= TOUR[me.tour].now()[1]) { me.tour++; const end = me.tour >= TOUR.length, c = end ? 50 : 10; me.coins += c; popup(end ? `You know your way around! +${c} coins` : `Well done! +${c} coins`, me.x, me.y + 2.2, me.z, true); hear('better'); $('count').textContent = num(me.coins); if (end) me.tour = 9; } reveal();
   const t = TOUR[me.tour], box = $('first'); box.hidden = !t || !!world.stage; if (!t) return; const [n, of] = t.now(), html = `<div><b>First steps ${me.tour + 1} of ${TOUR.length}</b><span>${t.text}${of > 1 ? ` (${num(Math.floor(n))}/${of})` : ''}</span><small>${t.tip}</small></div>${t.go ? `<button data-first="go">${t.label ? t.label() : 'Show'}</button>` : '<span></span>'}<button class="skip" data-first="skip" aria-label="Skip the first steps" title="Skip the first steps">\u2715</button>`; if (guide.now !== html) { guide.now = html; box.innerHTML = html; }
 }
 $('first').onclick = (e) => { const a = e.target.closest('button')?.dataset.first; if (a === 'go') TOUR[me.tour]?.go(); else if (a === 'skip') { me.tour = 9; guide(); save(); } };
@@ -811,7 +866,7 @@ function catNews(e) { // the cat has been up to something
   const c = world.tom, up = (t, gold) => popup(t, c.x, c.y + .9, c.z, gold); hear({ jump: 'step', meow: 'meow', cluck: 'squeak', hiss: 'squeak', munch: 'munch', stole: 'meow' }[e] || 'land', c);
   if (e === 'cluck') { if (rand() < .4) up('Bawk!'); } else if (e === 'stole') { up('Fish thief!'); talk = 0; say(any(SAY.robbed)); tally(); save(); } else if (e === 'ate') up('Burp.');
 }
-function gardenLife(dt) { crewLife(); bunnyLife(dt); follow(); while (world.tom?.events.length) { const e = world.tom.events.shift(); catNews(e); } // light from what stands there, guests, the tank
+function gardenLife(dt) { crewLife(); bunnyLife(dt); guestLife(dt); follow(); while (world.tom?.events.length) { const e = world.tom.events.shift(); catNews(e); } // light from what stands there, guests, the tank
   if (frames % 15 === 0) { world.hive && (world.hive.rate = standing('beebox').length ? 1.5 : 1); const g = decor().glows(); shine2.forEach((l, i) => { const o = g[i]; l.userData.want = o ? o[4] : 0; if (o) { l.position.set(o[0], o[1], o[2]); l.color.set(o[3]); } }); decor().tank(FISH.filter((k) => me.book[k.id]).sort((a, b) => b.worth - a.worth)); }
   for (const l of shine2) l.intensity += ((l.userData.want || 0) * heaven.now.lamp * (1 + Math.sin(time * 8 + l.position.x) * .06) - l.intensity) * (1 - Math.exp(-dt * 5));
   while (decor().seen.length) { const k = decor().seen.shift(); hear(BIRDS.includes(k) ? 'chirp' : 'egg'); found(k); }
@@ -825,12 +880,12 @@ const rod = stick(.02, '#a8703c'), line = stick(.009, '#fff8e8'), bob = new THRE
 const UP = new THREE.Vector3(0, 1, 0), hand = new THREE.Vector3(), tip = new THREE.Vector3(), end = new THREE.Vector3(), tmp = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), sw = new THREE.Vector3();
 const stretch = (m, a, b) => { tmp.copy(b).sub(a); const l = tmp.length() || .001; m.position.copy(a); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(UP, tmp.divideScalar(l)); };
 
-const DOING = { mow: ['Off to cut grass', 'Cutting grass'], fish: ['Off to fish', 'Fishing'], garden: ['Off to the garden', 'Gardening'], bed: ['Off to bed', 'Sleeping'], swing: ['Off to the swing', 'On the swing'], eggs: ['Off to the hens', 'Collecting eggs'], cat: ['Off to see the cat', 'Petting the cat'], fire: ['Off to the campfire', 'By the fire'], tea: ['Off to the tea table', 'Having tea'], hammock: ['Off to the hammock', 'In the hammock'], stars: ['Off to the telescope', 'Watching the stars'], build: ['Off to the snowman', 'Building a snowman'], stroll: ['Taking a stroll', 'Enjoying the view'], cook: ['Off to cook', 'Cooking'], bunny: ['After the bunny', 'Holding Nibbles'], cave: ['Off to the dungeon', 'At the dungeon door'], mine: ['Off to the mine', 'At the mine'], store: ['Off to the storage', 'Putting things away'], dig: ['Off to the mine', 'Mining Etherite'], honey: ['Off to the beehive', 'Collecting honeycombs'], dance: ['Off to dance', 'Dancing with Kilativ'] };
+const DOING = { mow: ['Off to cut grass', 'Cutting grass'], fish: ['Off to fish', 'Fishing'], garden: ['Off to the garden', 'Gardening'], bed: ['Off to bed', 'Sleeping'], swing: ['Off to the swing', 'On the swing'], eggs: ['Off to the hens', 'Collecting eggs'], cat: ['Off to see the cat', 'Petting the cat'], fire: ['Off to the campfire', 'By the fire'], tea: ['Off to the tea table', 'Having tea'], hammock: ['Off to the hammock', 'In the hammock'], stars: ['Off to the telescope', 'Watching the stars'], build: ['Off to the snowman', 'Building a snowman'], stroll: ['Taking a stroll', 'Enjoying the view'], cook: ['Off to cook', 'Cooking'], bunny: ['After the bunny', 'Holding Nibbles'], cave: ['Off to the dungeon', 'At the dungeon door'], mine: ['Off to the mine', 'At the mine'], store: ['Off to the storage', 'Putting things away'], dig: ['Off to the mine', 'Mining Etherite'], honey: ['Off to the beehive', 'Collecting honeycombs'], dance: ['Off to dance', 'Dancing with Kilativ'], guest: ['Off to see the guest', 'Playing with the guest'] };
 let lastJob = '', lastRest = rand() < .5 ? 'bed' : 'swing', zzz = 0, snore = false, swung = 0;
 function endJob() { const j = me.job; if (!j) return; if (j.kind === 'store') { world.home.lid = 0; if (!$('sack').hidden && sackView === 'box') sack(false); } if (j.kind === 'cook') { serve(null); if (j.paid && !j.eaten) { me[j.dish] += DISHES[j.dish].need * j.paid; tally(); } } if (j.fish) world.chores.letGo(j.fish); if (j.held) { const b = world.bunny, [x, z] = [me.x + Math.sin(me.a) * .5, me.z + Math.cos(me.a) * .5]; $('catch').hidden = true; if (map.free(x, z, .1)) b.drop(x, z); else b.drop(me.x, me.z); } if (j.hen && j.hen.air < 0 && me.spell !== j.hen) j.hen.held = false; me.job = null; me.wait = 1.2 + rand() * 2; }
 const RESTS = { bed: 1, swing: 1, fire: 1.2, tea: 1.25, hammock: 1.5 }, resting = () => me.job && me.job.kind in RESTS; // how fast stamina comes back there
 const wants = (kind) => has2(me.mode, kind), only = () => me.mode in NEED ? me.mode : ''; // only: the one chore that is chosen, if it is just one
-function startJob(kind, o) { endJob(); me.job = { kind, t: 0, n: 0, there: false, ...o }; if (o.hen) o.hen.held = true; me.seat = me.perch > 0 ? me.seat : ''; head(o.at, o.face ?? null); if (kind in RESTS) lastRest = kind; else if (!['stroll', 'stars', 'build', 'cat', 'bunny', 'cave', 'mine', 'cook', 'store', 'dance'].includes(kind)) lastJob = kind; return true; }
+function startJob(kind, o) { endJob(); me.job = { kind, t: 0, n: 0, there: false, ...o }; if (o.hen) o.hen.held = true; me.seat = me.perch > 0 ? me.seat : ''; head(o.at, o.face ?? null); if (kind in RESTS) lastRest = kind; else if (!['stroll', 'stars', 'build', 'cat', 'bunny', 'cave', 'mine', 'cook', 'store', 'dance', 'guest'].includes(kind)) lastJob = kind; return true; }
 function head(at, face) { go(at[0], at[1], face); me.job.there = false; me.job.t = 0; }
 const rest = (kind, idle = false, tap = false) => kind !== 'bed' && kind !== 'swing' && !world.decor.find(kind) ? rest('bed', idle) : world.decor.find(kind) ? startJob(kind, { ...world.decor.spotOf(world.decor.find(kind)), item: world.decor.find(kind), idle, tap }) : startJob(kind, kind === 'bed' ? { at: BED.at, face: -Math.PI / 2, idle } : { at: SWING.at, face: SWING.face, idle }); // idle: only until something has grown back
 function lawn(who = me) { // a good patch of tall grass that is not too far away
@@ -881,6 +936,53 @@ function bunnyWork(j, dt) {
   if (d > .85) { if (j.t > .25) { if (++j.tries > 14) { popup('He got away!'); endJob(); return; } j.at = beside(b.x, b.z, .5); head(j.at, null); if (!me.path.length) me.path = [j.at]; } return; }
   if (j.t < .25) return; if (b.dodge()) { hear('squeak', b); popup('Missed!', b.x, .9, b.z); talk = 0; say(any(SAY.thief)); j.t = -.5; return; }
   b.hold(); j.held = true; j.t = 0; hear('squeak', me); found(BUNNY); if (!b.pal.tame) { talk = 0; say(any(SAY.bunny)); } arms();
+}
+// ---- visitors from the dungeon. They all drop by now and then; the skull comes more often than anybody else, and wants to play
+const caller = () => MAPS.cottage.world.guest; caller().hero = me; caller().lawn = (who) => lawn(who); const PLAY = 'play:skull', BEST = 5, bond = () => Math.min(BEST, me.book[PLAY] || 0), hearts = () => '\u2665'.repeat(bond()) + '\u2661'.repeat(BEST - bond());
+let nextCall = 200 + rand() * 120, lastCall = '', firstCall = true; const quip = (g) => g.id === 'skull' && rand() < .6 ? MOTTO : any(GUESTS_SAY[g.id]), cheer2 = (text) => { const g = caller(); popup(text, g.x, g.y + g.tall + .25, g.z); }, call2 = (mood = 'wake') => { const g = caller(), h = heard(g.x, g.z); if (!below && sound.level.on) sound.fx('voice:' + g.id, { p: h.p, v: h.v * .4, x: mood }); };
+function invite(id) { // the first one after a start is always the skull
+  const others = LORDS.filter((b) => b.id !== 'skull' && b.id !== lastCall && (b.id !== 'owl' || heaven.now.night > .4)); id ||= firstCall || lastCall !== 'skull' && rand() < .6 ? 'skull' : others[Math.floor(rand() * others.length)].id; firstCall = false; lastCall = id; caller().come(id, bond());
+}
+const friendly = () => { const g = caller(); if (!g.outside()) return false; if (g.met) { chirp(quip(g)); call2(); return true; } me.hold = HOLD; mark.visible = false; if (g.id !== 'skull') g.wait(); return startJob('guest', { at: beside(g.x, g.z, .95), play: true, since: 0, tries: 0 }); };
+function guestLife(dt) {
+  const g = caller(), j = me.job; g.look = view.yaw; if (!g.on) { if ((nextCall -= dt) <= 0 && !below && !falling && !document.hidden && !trying && !place && stage > 5) { nextCall = (bond() >= BEST ? 360 : 480) + rand() * 360; invite(); } }
+  while (g.events.length) {
+    const e = g.events.shift(), m = monster(g.id), skull = g.id === 'skull';
+    if (e === 'up') { call2(); found(ALL.find((k) => k.id === `visit:${g.id}`)); me.deep.met[g.id] = 1; popup(skull ? `${m.name} wants to play!` : `${m.name} drops by!`, me.x, me.y + 2.3, me.z, true); }
+    else if (e === 'greet') { chirp(skull ? MOTTO : quip(g)); if (skull) reply = 3.2; const idle = me.auto && me.hold <= 0 && me.perch === 0 && !me.cast && !me.spell && !place && !trying && (!j || !(j.kind in RESTS) && !j.phase && !j.zapped && !j.held && !['cook', 'store', 'cave', 'guest'].includes(j.kind)); if (skull && idle) { startJob('guest', { at: beside(g.x, g.z, .95), play: false, since: 0, tries: 0 }); } else if (!skull && rand() < .6) { talk = 0; say(any(SAY.guest)); } }
+    else if (e === 'say') chirp(quip(g)); else if (e === 'cluck') { if (rand() < .5) popup('Bawk!', g.x, .9, g.z); hear('squeak', g); }
+    else if (e === 'mow') { const c = world.mow(g.x, g.z, 1, time + 40); if (c.length) { hear('cut', g, c.length); const n = full('grass') ? 0 : put('grass', Math.ceil(c.length / 30)); if (n) cheer2(`+${n} grass`); chirp(n ? LEET.help : LEET.neat); tally(); } }
+    else if (e === 'bye') chirp(skull ? LEET.bye : 'Back to work. Bye!'); else if (e === 'gone') { if (j?.kind === 'guest') endJob(); }
+  }
+  if (j?.kind === 'guest' && !j.step && me.path.length && (j.since += dt) > .5) { j.since = 0; if (!g.outside()) { endJob(); me.path = []; } else if (Math.hypot(g.x - j.at[0], g.z - j.at[1]) > 1.3) { j.at = beside(g.x, g.z, .95); head(j.at, null); } }
+  if (reply > 0 && (reply -= dt) <= 0 && g.on) { talk = 0; say(any(SAY.reply)); } bubble2(g, dt); guestTag(g);
+}
+let reply = 0, chirping = 0; function chirp(text) { if (document.hidden || below) return; chirping = 2.4 + text.length * .06; $('chirp').textContent = caller().id === 'skull' ? leet(text) : text; } // what a guest says stays long enough to be read
+function bubble2(g, dt) {
+  const e = $('chirp'); chirping -= dt; const p = chirping > 0 && g.on && !below && !trying && !place && !world.stage ? spot.set(g.x, g.y + g.tall + .3, g.z).project(camera) : null, show = p && Math.abs(p.x) < 1 && Math.abs(p.y) < 1; if (e.hidden === !!show) e.hidden = !show; if (!show) return;
+  const w = e.offsetWidth / 2 + 6, tag = $('guest').hidden ? 0 : $('guest').offsetHeight + 6; e.style.transform = `translate(${Math.round(clamp((p.x + 1) / 2 * innerWidth, w, innerWidth - w) - w + 6)}px,${Math.round(Math.max(6, (1 - p.y) / 2 * innerHeight - tag - e.offsetHeight))}px)`;
+}
+function guestTag(g) { // the name above his head; a tap on it is a tap on him
+  const e = $('guest'), p = g.on && g.outside() && !below && !trying && !place && !world.stage && !(g.met && g.id !== 'skull') ? spot.set(g.x, g.y + g.tall + .3, g.z).project(camera) : null, show = p && Math.abs(p.x) < .97 && Math.abs(p.y) < .95; if (e.hidden === !!show) e.hidden = !show; if (!show) return;
+  const skull = g.id === 'skull', html = `<b>${monster(g.id).name}</b>${skull ? `<i aria-label="${bond()} of ${BEST} hearts">${hearts()}</i>` : ''}${g.met ? '' : `<em>${skull ? g.tags ? `Catch! ${g.tags} of 3` : 'Play tag' : 'Say hi'}</em>`}`; if (guestTag.now !== html) { guestTag.now = html; e.innerHTML = html; }
+  const w = e.offsetWidth / 2 + 6, x = clamp((p.x + 1) / 2 * innerWidth, w, innerWidth - w) - w + 6, y = (1 - p.y) / 2 * innerHeight - e.offsetHeight, box = $('info').getBoundingClientRect(), side = $('side').getBoundingClientRect(); e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+  e.style.visibility = y < box.bottom && x < box.right || y < side.bottom && x + 2 * w > side.left || y < 0 ? 'hidden' : ''; // never on top of the panels
+}
+$('guest').onclick = () => friendly();
+function guestWork(j, dt) {
+  const g = caller(); if (j.step) { // the two of them dance
+    j.beat += dt; me.a = turn(me.a, view.yaw, 1 - Math.exp(-dt * 6)); if (Math.floor(j.beat / .7) !== Math.floor((j.beat - dt) / .7)) popup('\u266a', (me.x + g.x) / 2 + (rand() - .5), me.y + 1.5, (me.z + g.z) / 2); if (j.beat > j.long) { if (j.play) thanks(g); endJob(); } return;
+  }
+  if (!g.outside()) { endJob(); return; } const d = Math.hypot(g.x - me.x, g.z - me.z); me.a = turn(me.a, Math.atan2(g.x - me.x, g.z - me.z), 1 - Math.exp(-dt * 12));
+  if (d > 1.35) { if (j.t > .25) { if (++j.tries > 16) { endJob(); return; } j.at = beside(g.x, g.z, .95); head(j.at, null); if (!me.path.length) me.path = [j.at]; } return; }
+  if (j.t < .2 || g.running()) return; if (j.play && g.id === 'skull' && g.tags < 2) { g.dodge(); call2('attack'); hear('squeak', g); chirp(g.tags === 1 ? LEET.slow : LEET.more); j.t = -.3; j.tries = 0; return; }
+  if (j.play && g.id === 'skull') { g.tags = 3; chirp(LEET.got); call2('hurt'); burst(false); }
+  j.long = j.play ? 5 : 8; g.stay(j.long + .4, 'dance'); g.left = Math.max(g.left, 20); j.step = 'shuffle'; j.beat = 0; j.t = 0;
+}
+function thanks(g) { // once in a visit
+  if (g.met) return; g.met = true; const skull = g.id === 'skull'; let coins = 10 + Math.floor(rand() * 8), eth = 0;
+  if (skull) { const was = bond(); me.book[PLAY] = (me.book[PLAY] || 0) + 1; const n = bond(); g.love = n; coins = 10 + 5 * n; eth = full('eth') ? 0 : put('eth', 1 + n); if (n > was && (n === 3 || n === BEST)) popup(n === 3 ? 'New friend: he helps in the garden now!' : 'Best friends! He comes even more often', me.x, me.y + 2.5, me.z, true); }
+  put('coins', coins); hear(skull ? 'rare' : 'coins', null, 8); if (skull) chirp(LEET.gift); cheer2(skull ? `\u2665 +${coins} coins${eth ? `, +${eth} Etherite` : ''}` : `+${coins} coins`); tally(); save();
 }
 function bunnyLife(dt) { // what he has been up to, and running after him while he moves
   const b = bun(), j = me.job; if (j?.kind === 'bunny' && !j.held && me.path.length && (j.since += dt) > .6) { j.since = 0; if (b.out() && Math.hypot(b.x - j.at[0], b.z - j.at[1]) > .8) { j.at = beside(b.x, b.z, .5); head(j.at, null); } else if (!b.out()) { popup('He got away!'); endJob(); me.path = []; } }
@@ -1079,6 +1181,7 @@ function pointAt(x, z) { // on the ground
     { const [fx, fz] = lift(.5), f = GHOST.hearth.position; if (Math.abs(fx - f.x) < .5 && Math.abs(fz - f.z) < .6) return at('hearth', 'Cook', [GHOST.hearth], () => { kitchen(true, false); return true; }); }
   }
   if (map.indoors(x, z)) return map.indoors(me.x, me.z) ? null : at('house', 'Go inside', [GHOST.front], () => false);
+  { const g = caller(), [gx, gz] = lift(.65); if (g.outside() && Math.min(Math.hypot(gx - g.x, gz - g.z), Math.hypot(x - g.x, z - g.z)) < .6) return at('guest', g.met ? monster(g.id).name : g.id === 'skull' ? 'Play tag' : `Say hi to ${monster(g.id).name}`, [g.g], friendly); }
   { const b = bun(); if (b.out() && b.state !== 'held' && Math.min(Math.hypot(mx - b.x, mz - b.z), Math.hypot(x - b.x, z - b.z)) < .48) return at('bunny', b.pal.tame ? 'Nibbles' : 'Catch the bunny!', [b.g], chase); }
   for (const id in WAYS) { const [a, b] = WAYS[id].sign, [px, pz] = lift(1.1); if (Math.min(Math.hypot(px - a, pz - b), Math.hypot(mx - a, mz - b), Math.hypot(x - a, z - b)) < .55) return at(id, id === 'cave' ? 'Dungeon' : 'Mine Etherite', GHOST[id], () => visitWay(id)); }
   if (Math.hypot(mx - SWING.seat[0], mz - SWING.seat[1]) < .6) return at('swing', 'Swing', [world.swing], () => rest('swing'));
@@ -1106,7 +1209,7 @@ function work(dt) {
   j.t += dt * (j.kind === 'garden' || j.kind === 'fish' || j.kind === 'eggs' ? gift?.work || 1 : 1); if (j.face !== undefined) me.a = turn(me.a, j.face, 1 - Math.exp(-dt * 9));
   if (j.kind === 'dance') { if (boss.dancing) { if (!j.trod) { j.trod = true; if (!map.indoors(me.x, me.z)) tread(me, .95); } me.a = turn(me.a, boss.up ? view.yaw : WAYS.mine.yaw, 1 - Math.exp(-dt * 8)); j.beat = boss.dancing.t; j.step = boss.dancing.kind; } else { endJob(); if (rand() < .6) say(any(SAY.dance)); } }
   else if (j.kind === 'stroll') { if (j.t > j.stay) endJob(); }
-  else if (j.kind === 'bunny') bunnyWork(j, dt);
+  else if (j.kind === 'bunny') bunnyWork(j, dt); else if (j.kind === 'guest') guestWork(j, dt);
   else if (j.kind === 'cook') cookWork(j, dt);
   else if (j.kind === 'store') { if (!j.n) { j.n = 1; world.home.lid = 1; hear('creak', me, true); if (j.show) sack(true, 'box'); } if (j.show) { if ($('sack').hidden || j.t > 90) endJob(); } else if (j.n === 1 && j.t > 1.1) { j.n = 2; if (store() && rand() < .4) say(any(SAY.store)); } else if (j.t > 2.4) endJob(); }
   else if (j.kind === 'dig') {
@@ -1182,8 +1285,8 @@ function act(dt) {
     else { const s = world.swing, way = Math.sign(Math.cos(time * 2)); if (way !== swung) { swung = way; hear('creak', me, way > 0); } s.updateWorldMatrix(true, false); s.localToWorld(end.set(0, -1.84 - .62 * map.size, .1)); qb.copy(s.quaternion).multiply(qa.setFromAxisAngle(UP, SWING.face)); poseAct(look, 'sit', k, time, Math.sin(time * 2)); }
     qa.copy(hero.quaternion); hero.quaternion.copy(qa).slerp(qb, k); hero.position.lerp(end, k); hero.position.y += arc; rod.visible = line.visible = bob.visible = false; return;
   }
-  me.seat = ''; const on = j && j.there && (j.kind === 'fish' || j.kind === 'garden' || j.kind === 'eggs' && j.egg || j.kind === 'cat' || j.kind === 'build' || j.kind === 'stars' || j.kind === 'cook' || j.kind === 'store' || j.kind === 'honey' || j.kind === 'dig' || j.kind === 'dance' && j.step || j.held); if (on) bentKind = j.held || j.eat ? 'hold' : j.kind === 'dig' ? 'dig' : j.kind === 'honey' ? 'reach' : j.kind === 'dance' ? j.step : j.kind === 'fish' ? 'fish' : 'garden'; bent += ((on ? j.kind === 'stars' ? .55 : 1 : 0) - bent) * (1 - Math.exp(-dt * 9)); if (bent < .01) bent = 0;
-  const fishing = j?.kind === 'fish' && j.there && j.phase, q = j?.kind === 'dig' ? j.t * digSpeed() / SWING_T % 1 : 0, p = !on ? 0 : j.kind === 'dance' ? j.beat : j.kind === 'dig' ? q < .62 ? 1 - smooth(0, .6, q) : smooth(.65, .85, q) : j.kind === 'stars' ? 0 : j.kind === 'honey' ? Math.abs(Math.sin(j.t * 1.57)) : j.kind === 'store' ? (j.show ? .15 : Math.abs(Math.sin(j.t * 2.6))) : j.kind === 'cook' ? Math.sin(j.t * (j.eat ? 7 : 2)) * (j.eat ? .8 : .25) : j.kind === 'garden' || j.kind === 'build' ? Math.abs(Math.sin(j.t / 1.1 * Math.PI)) : j.kind !== 'fish' ? Math.sin(j.t / .55 * Math.PI) : j.phase === 'throw' ? Math.sin(Math.min(1, j.t / .5) * Math.PI) : j.phase === 'pull' ? smooth(0, .4, j.t) : j.phase === 'show' ? 1 - smooth(.5, .9, j.t) : 0;
+  me.seat = ''; const on = j && j.there && (j.kind === 'fish' || j.kind === 'garden' || j.kind === 'eggs' && j.egg || j.kind === 'cat' || j.kind === 'build' || j.kind === 'stars' || j.kind === 'cook' || j.kind === 'store' || j.kind === 'honey' || j.kind === 'dig' || j.step || j.held); if (on) bentKind = j.held || j.eat ? 'hold' : j.kind === 'dig' ? 'dig' : j.kind === 'honey' ? 'reach' : j.step ? j.step : j.kind === 'fish' ? 'fish' : 'garden'; bent += ((on ? j.kind === 'stars' ? .55 : 1 : 0) - bent) * (1 - Math.exp(-dt * 9)); if (bent < .01) bent = 0;
+  const fishing = j?.kind === 'fish' && j.there && j.phase, q = j?.kind === 'dig' ? j.t * digSpeed() / SWING_T % 1 : 0, p = !on ? 0 : j.step ? j.beat : j.kind === 'dig' ? q < .62 ? 1 - smooth(0, .6, q) : smooth(.65, .85, q) : j.kind === 'stars' ? 0 : j.kind === 'honey' ? Math.abs(Math.sin(j.t * 1.57)) : j.kind === 'store' ? (j.show ? .15 : Math.abs(Math.sin(j.t * 2.6))) : j.kind === 'cook' ? Math.sin(j.t * (j.eat ? 7 : 2)) * (j.eat ? .8 : .25) : j.kind === 'garden' || j.kind === 'build' ? Math.abs(Math.sin(j.t / 1.1 * Math.PI)) : j.kind !== 'fish' ? Math.sin(j.t / .55 * Math.PI) : j.phase === 'throw' ? Math.sin(Math.min(1, j.t / .5) * Math.PI) : j.phase === 'pull' ? smooth(0, .4, j.t) : j.phase === 'show' ? 1 - smooth(.5, .9, j.t) : 0;
   poseAct(look, bent ? bentKind : '', bent, time, p); rod.visible = !!(on && j.kind === 'fish'); line.visible = bob.visible = !!fishing; if (!rod.visible) return;
   hero.updateMatrixWorld(true); look.userData.N.handL.getWorldPosition(hand); const fx = Math.sin(me.a), fz = Math.cos(me.a), lift = .5 + p * .75;
   tip.set(hand.x + fx * (.85 - p * .75), hand.y + lift, hand.z + fz * (.85 - p * .75)); stretch(rod, hand, tip); if (!fishing) return;
@@ -1199,7 +1302,7 @@ function act(dt) {
 const spring = (t) => (t <= 0 ? 0.0001 : t >= 1.6 ? 1 : 1 - Math.exp(-5.2 * t) * Math.cos(9.5 * t));
 const grow = (t) => world.grow({ block(o) { const c = spring(t / 1.1); o.scale.set(lerp(.4, 1, c), Math.max(c, .001), lerp(.4, 1, c)); o.position.y = -H * (1 - c); }, sprout(o, d) { const s = spring(t - d); o.visible = t > d; o.scale.set(lerp(.6, 1, s), Math.max(s, .001), lerp(.6, 1, s)); }, after(o, d) { o.visible = t > d; } });
 let shadowAge = 0, post = null, drawn = null, frames = 0, busy = false; MAPS.cottage.begin = kept.me || still ? 20 : 0;
-const tally = () => { $('what').textContent = map.label; $('count').textContent = me[map.purse || map.key].toLocaleString('en-US'); for (const k of ['life', 'quick', 'upgrade', 'garden', 'bag', 'outfit', 'dungeon', 'mine']) $(k).hidden = !!world.stage; settleBox(); stale = true; reward(); guide(); const any = KINDS.some(full), word = any ? 'Bag full' : 'Bag', name = $('bag').lastElementChild; $('bag').classList.toggle('can', any); if (name.textContent !== word) name.textContent = word; forge(); doll(); if (!$('sack').hidden) unpack(); shelf(); };
+const tally = () => { $('what').textContent = map.label; $('count').textContent = me[map.purse || map.key].toLocaleString('en-US'); for (const k of ['life', 'bag']) $(k).hidden = !!world.stage; settleBox(); stale = true; reward(); guide(); const any = KINDS.some(full), word = any ? 'Bag full' : 'Bag', name = $('bag').lastElementChild; $('bag').classList.toggle('can', any); if (name.textContent !== word) name.textContent = word; forge(); doll(); if (!$('sack').hidden) unpack(); shelf(); };
 async function travel(id) {
   if (busy || map === MAPS[id]) return; busy = true;
   const to = MAPS[id]; $('msg').textContent = id === 'bay' ? 'Sailing to Whale Bay\u2026' : 'Walking home\u2026'; $('load').hidden = false; document.body.classList.remove('on');
@@ -1228,10 +1331,10 @@ function frame(now) {
   };
   setInterval(catchUp, 1000); document.addEventListener('visibilitychange', () => { if (document.hidden) was = performance.now(); else catchUp(); });
 }
-const beside2 = () => !$('armory').hidden ? $('armory') : !$('doll').hidden ? $('doll') : null; // the window next to which the hero is shown
+const beside2 = () => !$('armory').hidden ? $('armory') : !$('doll').hidden ? $('doll') : !$('fitting').hidden ? $('fitting') : null; // the window next to which the hero is shown
 function tick(dt) {
   time += dt; if (!warm) stage += dt; frames++;
-  U.time.value = time + 40; U.grow.value = stage;
+  U.time.value = time + 40; U.grow.value = stage; if (trying) pose4();
   if (!world.stage) { daylight(dt); gardenLife(dt); }
   if (below) { let a = 0, b = 0; for (const k of keys) { a += WALK[k][0]; b += WALK[k][1]; } deep.steer(a, b); live(dt); world.update(time + 40, dt, stage, view.yaw, 0, false); listen(); deep.step(dt); return; }
   U.show.value = warm ? 0 : U.show.value + (1 - U.show.value) * (1 - Math.exp(-dt * 2.2)); U.veil.value = warm ? 1 : 0;
@@ -1243,7 +1346,7 @@ function tick(dt) {
   const ease = 1 - Math.exp(-dt * 12), slow = 1 - Math.exp(-dt * (stage < 5 ? 1.6 : 4.5));
   view.yaw += (view.tYaw - view.yaw) * ease; view.pitch += (view.tPitch - view.pitch) * ease;
   if (stage > 2.6 || warm === 0 && kept.view && !world.stage) view.zoom += (view.tZoom - view.zoom) * slow; else view.zoom += (1 - view.zoom) * slow;
-  const eye = place || me, f = smooth(1.05, 1.7, view.zoom); focus.lerp(spot.set(lerp(TARGET.x, eye.x, f), lerp(TARGET.y, me.y + .55, f), lerp(TARGET.z, eye.z, f)).addScaledVector(up, beside2() && innerWidth <= 640 ? -.42 * camera.top / view.zoom : 0).addScaledVector(right, beside2() && innerWidth > 640 ? f * (beside2().offsetWidth + 16) / innerWidth * camera.right / view.zoom : 0), 1 - Math.exp(-dt * 4)); // the hero stays in the part of the picture that the armory leaves free
+  const eye = place || me, f = smooth(1.05, 1.7, view.zoom); focus.lerp(spot.set(lerp(TARGET.x, eye.x, f), lerp(TARGET.y, me.y + .55, f), lerp(TARGET.z, eye.z, f)).addScaledVector(up, beside2() && innerWidth <= 640 ? (trying ? -.66 : -.42) * camera.top / view.zoom : 0).addScaledVector(right, beside2() && innerWidth > 640 ? f * (beside2().offsetWidth + 16) / innerWidth * camera.right / view.zoom : 0), 1 - Math.exp(-dt * 4)); // the hero stays in the part of the picture that the armory leaves free
   aim(); if (ready && stage > 5) chat(dt);
   shadowAge += dt; if (map.settled && shadowAge > .05) { sun.shadow.needsUpdate = true; shadowAge = 0; }
   if (world.stage) { world.update(time + 40, dt, stage, view.yaw, view.zoom); (drawn ||= createCelPost(renderer, camera)).show.value = U.show.value; drawn.render(world.stage); }
@@ -1262,7 +1365,7 @@ function tick(dt) {
   if (frames % 20 === 0) $('home').lastElementChild.textContent = world.event ? 'Call whale' : map.indoors(me.x, me.z) ? 'Go outside' : 'Go inside';
 }
 hot?.snapshot?.(() => ({ me: { tour: me.tour, pin: me.pin, x: me.x, z: me.z, a: me.a, auto: me.auto, mode: me.mode, stamina: me.stamina, coins: me.coins, fish: me.fish, veg: me.veg, eggs: me.eggs, up: me.up, book: me.book, own: me.own, put: me.put, look: me.look, pal: me.pal, box: me.box, eth: me.eth, comb: me.comb, potions: me.potions, meals: me.meals, even: me.even, sells: me.sells, locks: me.locks, fits: me.fits, fit: me.fit, made: me.made, tools: me.tools, life: me.life, crew: me.crew, deep: me.deep, grass: me.grass, pearls: me.pearls, gear: me.gear }, view: { yaw: view.tYaw, tYaw: view.tYaw, pitch: view.tPitch, tPitch: view.tPitch, zoom: view.zoom, tZoom: view.tZoom, close: view.close } }));
-stock(); wear(me.gear); homecoming(); tally(); save(); setMode(me.mode); $('near').setAttribute('aria-pressed', view.close); $('look').setAttribute('aria-pressed', hd); if (!kept.view) view.tZoom = 2.5;
+stock(); wear(me.gear); homecoming(); tally(); save(); setMode(me.mode); $('near').setAttribute('aria-pressed', view.close); $('look').setAttribute('aria-pressed', hd); if (!kept.view) view.tZoom = 2.5; if (me.tour === 0 && me.grass < 1 && me.coins < 1) howto2(true);
 addEventListener('resize', resize); resize();
-if (self.TEST) self.G = { touch, reward, finds, aisle, jot, lunch2: () => lunch(), advise, goal, spare, surplus, trade, outfit, refit, get steps() { reckon(); return steps; }, rollSpecial, SPECIAL, stepIn, locked, unfound, lunch, eat, order, stocked, drawCard, edible, resume, bonus, get deck() { return deck; }, climb, terms, eagerOk, choose2: () => choose(), rank, power4, short, needAt, BOSSES, book, get deep() { return deep; }, get below() { return below; }, get run() { return run; }, descend, ascend, descent, placard, planAt, fighter, odds, eager, planFloor, bestPair, pairFor, prize, guess, Fight, SOLID, NEWS, al, setLv, harden, hpOf, costFor, giftText, sum, mineCost, nextCost, WEAPONS, get brim() { return brim; }, sellHalf, bless, packed, vault, shelf, rigs, wares, share, scarce, rates, sip, raid, chores, JOB, flip, crewJob, bring, space, wl, mineLv, digPower, perOre, temper, deepen, choice: (c) => { chosen = c; forge(); }, party, joinDance, hurt, hp, maxHp, heal, boss, hire, wage, dig, craft, forge, armory, look: () => look, gift: () => gift, target, pick, hot: () => hot2, point(x, y) { mouse = x === null ? null : [x, y]; }, cap, full, carried, store, sack, visitChest, gain, tally, arrange, shift, cozy, rest, stargaze, keep, chase, cook, kitchen, settleBunny, visitWay, aside, bun, heaven, choose, daylight, get post() { return post; }, tick(d) { renderer._nodes.nodeFrame.update(); tick(d); }, live, me, view, world, startJob, setMode, work, map: () => map, wear, go, cast, setAuto, scene, renderer, skip() { stage = 20; U.show.value = 1; }, get focus() { return focus; } };
+if (self.TEST) self.G = { invite, friendly, bond, get guest() { return caller(); }, fitting, get trying() { return trying; }, howto2, touch, reward, finds, aisle, jot, lunch2: () => lunch(), advise, goal, spare, surplus, trade, outfit, refit, get steps() { reckon(); return steps; }, rollSpecial, SPECIAL, stepIn, locked, unfound, lunch, eat, order, stocked, drawCard, edible, resume, bonus, get deck() { return deck; }, climb, terms, eagerOk, choose2: () => choose(), rank, power4, short, needAt, BOSSES, book, get deep() { return deep; }, get below() { return below; }, get run() { return run; }, descend, ascend, descent, placard, planAt, fighter, odds, eager, planFloor, bestPair, pairFor, prize, guess, Fight, SOLID, NEWS, al, setLv, harden, hpOf, costFor, giftText, sum, mineCost, nextCost, WEAPONS, get brim() { return brim; }, sellHalf, bless, packed, vault, shelf, rigs, wares, share, scarce, rates, sip, raid, chores, JOB, flip, crewJob, bring, space, wl, mineLv, digPower, perOre, temper, deepen, choice: (c) => { chosen = c; forge(); }, party, joinDance, hurt, hp, maxHp, heal, boss, hire, wage, dig, craft, forge, armory, look: () => look, gift: () => gift, target, pick, hot: () => hot2, point(x, y) { mouse = x === null ? null : [x, y]; }, cap, full, carried, store, sack, visitChest, gain, tally, arrange, shift, cozy, rest, stargaze, keep, chase, cook, kitchen, settleBunny, visitWay, aside, bun, heaven, choose, daylight, get post() { return post; }, tick(d) { renderer._nodes.nodeFrame.update(); tick(d); }, live, me, view, world, startJob, setMode, work, map: () => map, wear, go, cast, setAuto, scene, renderer, skip() { stage = 20; U.show.value = 1; }, get focus() { return focus; } };
 else renderer.setAnimationLoop(frame);
