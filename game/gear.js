@@ -28,8 +28,17 @@ const M = {
     return p.mat(two, 2);
   }),
   leather: () => memo('leather', () => { const r = rng(4), p = new Paint(256, 256, '#7c3238', .75); p.grain(900, .16, r); for (const b of [.05, .95]) p.line([[0, b], [1, b]], 4, '#3f1519', { up: -1 }); return p.mat(two, 1.2); }),
+  tooled: (n = 0, ny = 1) => memo(['tooled', n, ny].join(), () => { // n: how many pairs of long curls lie side by side, 0 for plain leather
+    const r = rng(12 + n), p = new Paint(512, 512, '#80503c', .46); p.grain(500, .07, r); for (let i = 0; i < 26; i++) { const a = r(), b = r(); p.line([[a, b], [a + (r() - .5) * .07, b + (r() - .5) * .05]], 1.4, 'rgba(52,26,18,.4)'); }
+    for (const [y0, y1] of [[512, 400], [0, 70]]) { const k = p.x.createLinearGradient(0, y0, 0, y1); k.addColorStop(0, 'rgba(40,16,10,.6)'); k.addColorStop(1, 'rgba(40,16,10,0)'); p.x.fillStyle = k; p.x.fillRect(0, min(y0, y1), 512, abs(y1 - y0)); }
+    const curl = (x, y, s, d, a0, turns) => { const q = []; for (let i = 0; i <= 34; i++) { const t = i / 34, a = a0 + d * t * turns, R = s * (1 - t) ** .8 + .012; q.push([x + R * cos(a) / max(1, n), y + R * sin(a) / ny]); } p.line(q, 6, 'rgba(56,27,18,.85)', { up: -1 }); p.line(q.map(([a, b]) => [a + .005, b - .006]), 2, 'rgba(226,164,130,.4)'); };
+    for (let i = 0; i < n; i++) for (let j = 0; j < ny; j++) { const x = (i + .5) / n, y = (j + .5) / ny; for (const s of [-1, 1]) { curl(x + s * .22 / n, y + .06 / ny, .25, s, s > 0 ? PI : 0, 7.6); curl(x + s * .33 / n, y - .3 / ny, .13, -s, s > 0 ? PI * .6 : PI * .4, 6.4); } }
+    return p.mat(two, 1.5);
+  }),
+  knit: () => memo('knit', () => { const r = rng(14), p = new Paint(512, 512, '#8f463d', .92); for (let i = 0; i < 30; i++) { p.line([[i / 30, 0], [i / 30, 1]], 3, 'rgba(60,20,18,.5)', { up: -1 }); p.line([[(i + .4) / 30, 0], [(i + .4) / 30, 1]], 5, 'rgba(214,132,116,.13)'); } return p.grain(1500, .1, r).mat(two, 1); }),
   steel: () => memo('steel', () => { const r = rng(6), p = new Paint(256, 256, '#a4a7ac', .34); p.y.fillStyle = 'rgb(0,90,190)'; p.y.fillRect(0, 0, 256, 256); return p.grain(350, .14, r).mat(two, .8); }),
 };
+const BROWN = () => memo('brown', () => flat('#5c3425', .5, 0, two)), CUFF = () => memo('cuffhide', () => flat('#6a4a2a', .8, 0, two)), BOOT = () => memo('boothide', () => { const r = rng(15), p = new Paint(256, 256, '#7d5531', .8); for (let i = 0; i < 9; i++) p.line([[.62, i / 9], [.65, i / 9 + .05]], 4, '#3c2614', { up: -1 }); p.line([[.635, 0], [.635, 1]], 2.5, '#4a2f18', { up: -1 }); return p.grain(700, .07, r).mat(two, 1.2); });
 const TAN = () => memo('tan', () => flat('#a4583f', .75, 0, two)), GOLD = () => memo('gold', () => flat('#e2a02c', .3, .92, two)), DARK = () => memo('dark', () => flat('#09080b', .6, 0, two)), WINE = () => memo('wine', () => flat('#5a1319', .5, .1, two)), IVORY = () => memo('ivory', () => flat('#f0d6cb', .5, 0, two)), ARM = () => memo('arm', () => flat('#66686d', .42, .75)), JOINT = () => memo('joint', () => flat('#8b8d92', .38, .8));
 const shine = (c, k = 1.6) => memo('shine' + c, () => flat('#000000', 1, 0, { emissive: c, emissiveIntensity: k }));
 
@@ -91,6 +100,23 @@ export const CHEST = {
       for (const [x, z, k] of [[.16, .05, 1], [.07, -.07, .72]]) sh.add(mesh(horn([[s * x, .1, z], [s * (x + .08 * k), .17, z * 1.1], [s * (x + .1 * k), .15 + .2 * k, z * 1.2]], .046 * k), IVORY(), 'ShoulderHorn'));
     }
   },
+  leather(N, T) { // a cuirass of smooth leather that follows the chest, pointed seams over the belly, a plate on each hip and a long flap in front
+    const trim = BROWN(), line = (Q, v = 0, n = 40) => { const q = []; for (let i = 0; i <= n; i++) q.push(Q(i / n, v)); return q; }, vee = (th) => max(0, 1 - abs(th) / .85), full = (y) => .042 * sin(PI * min(1, max(0, (y - .84) / .6))) ** .8;
+    const plate = (lo, hi, dip, lip) => (u, v) => { const th = (u - .5) * TAU, y = lerp(lo - dip * vee(th), hi, v); return onRobe(th, y, .006 + full(y) + lip * (1 - v) ** 2); };
+    T.add(mesh(surf(torso(() => .74, -.004, 1.44), 56, 14, true), M.tooled(), 'LeatherArmor'));
+    for (const [lo, hi, dip, lip] of [[.87, 1.04, .02, .008], [.965, 1.14, .055, .012], [1.07, 1.24, .065, .013]]) { const Q = plate(lo, hi, dip, lip); T.add(mesh(surf(Q, 80, 6, true), M.tooled(), 'Belly'), mesh(edge(Q, 0, .0065, 80), trim, 'Seam')); }
+    // the breast: two broad curves that meet over the point below
+    const low = (th) => 1.185 - .035 * cos(th * 2) * (abs(th) < 1.6 ? 1 : -1) + .03 * vee(th) ** 2, B = (u, v) => { const th = (u - .5) * TAU, y = lerp(low(th), 1.44, v); return onRobe(th, y, .012 + full(y) + .014 * (1 - v) ** 2); }; T.add(mesh(surf(B, 80, 10, true), M.tooled(4), 'Breastplate'), mesh(edge(B, 0, .008, 80), trim, 'Seam'));
+    // hips: two smooth plates on each side, open in front and behind
+    for (const s of [-1, 1]) for (const [lo, hi, off, flare, a] of [[.655, .82, .012, .032, .06], [.74, .93, .024, .036, 0]]) { const Q = shell(s * (.34 + a), s * PI, (k) => lo + .045 * max(0, -k) ** 3, () => hi, off, flare); T.add(mesh(surf(Q, 34, 7), M.tooled(), 'HipPlate'), mesh(tube([Q(0, 1), ...line(Q, 0, 34)], .0075, 90, 5), trim, 'HipSeam')); }
+    const F = shell(-.44, .44, (k) => .435 + .12 * abs(k), () => .9, .05, 0), rim = [...[...line(F, 0, 24)]]; for (let i = 1; i <= 10; i++) rim.push(F(1, i / 10)); const left = []; for (let i = 0; i <= 10; i++) left.push(F(0, i / 10)); T.add(mesh(surf(F, 24, 12), M.tooled(1, 2), 'Flap'), mesh(tube(rim, .01, 90, 5), trim, 'FlapSeam'), mesh(tube(left, .01, 30, 5), trim, 'FlapSeam'));
+    for (const [L, s] of [['R', -1], ['L', 1]]) {
+      const sh = N['shoulder' + L]; bareArm(N, L, 1.12);
+      // one curved plate over the shoulder, drawn out to a blunt point at the outside
+      const C = (u, v) => { const th = (u - .5) * TAU, a = v * PI / 2, x = s * sin(th), out = max(0, x), c = cos(a) ** .8; return [s * (x * (.15 + .085 * out ** 1.5) * c + .006), .012 + .115 * sin(a) - (.05 + .03 * out ** 2) * c, cos(th) * (.158 - .03 * out ** 3) * c]; };
+      sh.add(mesh(surf(C, 40, 12, true), M.tooled(2), 'ShoulderPlate'), mesh(edge(C, 0, .009, 40), trim, 'ShoulderSeam'), mesh(ball(s * -.03, .098, .075, .014, .014, .01), M.steel(), 'Rivet'));
+    }
+  },
   chain(N, T) {
     const P = (u, v) => { const th = (u - .5) * TAU, y = lerp(.66, 1.48, v); return onRobe(th, y, .02 * (1 - v) ** 2 + .012 * sin(th * 7) * (1 - v) ** 2); };
     T.add(mesh(surf(P, 72, 22, true), M.mail(), 'ChainMail'), mesh(edge(P, 0, .017), TAN(), 'MailHem'));
@@ -124,6 +150,9 @@ export const WAIST = {
     const pts = [[0, 0, 0], [.01, -.09, -.17], [.09, -.22, -.33], [.27, -.31, -.38], [.47, -.24, -.33], [.62, -.21, -.27], [.72, -.36, -.23], [.79, -.53, -.21]];
     back.add(mesh(horn(pts, .108, .006, 44, 12), M.hide(), 'DragonTail'));
     const c = curve(pts); for (let i = 2; i < 14; i++) { const t = i / 14.5, p = c.getPointAt(t), d = c.getTangentAt(t), n = new THREE.Vector3(0, 1, -.35); n.addScaledVector(d, -n.dot(d)).normalize(); const R = lerp(.108, .006, t ** 1.25); back.add(mesh(cone(p.clone().addScaledVector(n, R * .7).toArray(), p.clone().addScaledVector(n, R + .07 * (1.1 - t * .6)).addScaledVector(d, .03).toArray(), .032 * (1.15 - t * .7), 4), WINE(), 'TailSpine')); }
+  },
+  leather(N, body) { // a high collar that lies on the shoulders
+    const P = collar(fit(N, .86, [[.36, 1.27], [.35, 1.305], [.3, 1.36], [.262, 1.42], [.25, 1.47], [.262, 1.515]])); body.add(mesh(surf(P, 64, 18, true), M.tooled(5), 'LeatherBelt'), mesh(edge(P, 0, .01, 64), BROWN(), 'BeltTrim'), mesh(edge(P, 1, .014, 48), BROWN(), 'BeltRim'));
   },
   chain(N, body) {
     const P = collar(fit(N, .85, [[.36, 1.28], [.325, 1.33], [.285, 1.4], [.262, 1.46], [.262, 1.5]]), (th) => .13 * smooth(.2, .13, abs(th)));
@@ -181,6 +210,12 @@ export const HEAD = {
     H.add(mesh(new THREE.OctahedronGeometry(1).scale(.022, .045, .014).rotateX(-.5).translate(0, 1.815, .235), GOLD(), 'BrowGem'));
     for (let i = 0; i < 4; i++) { const p = cap(0, .25 + i * .2), n = new THREE.Vector3(0, max(.2, p[1] - 1.72), p[2]).normalize(); H.add(mesh(cone(p, [0, p[1] + n.y * .075, p[2] + n.z * .075], .028, 4), Wn, 'CrownSpine')); }
   },
+  leather(N, H) { // a knitted hood, tight round the head: only the face is free, the rest goes into the collar
+    const K = M.knit(), P = (a, v, k = 1) => { const f = lerp(.88, PI, v), q = sin(f) ** (f > PI / 2 ? .82 : 1), up = cos(a); return [.206 * k * q * sin(a), 1.612 + (up > 0 ? .25 : .27) * k * q * up, .212 * k * cos(f) + .006 + .012 * sin(f) * max(0, up)]; }; // a: once round the face, v: 0 at the face, 1 behind
+    H.add(mesh(surf((u, v) => P((.5 - u) * TAU, 1 - v), 64, 26, true), K, 'Hood'), mesh(surf((u, v) => P((u - .5) * TAU, (1 - v) * .75, .95), 48, 12, true), memo('hoodin', () => flat('#3a1715', .95, 0, two)), 'HoodLining'));
+    const rim = []; for (let i = 0; i < 48; i++) rim.push(P(i / 48 * TAU, 0)); H.add(mesh(tube(rim, .0155, 96, 6, true), memo('hoodrim', () => flat('#9a5044', .9)), 'HoodRim'));
+    H.add(mesh(surf((u, v) => { const th = (u - .5) * TAU, R = lerp(.2, .19, v); return [R * sin(th), lerp(1.34, 1.52, v) - .1 * smooth(.3, 1, cos(th)), R * .95 * cos(th) - .005]; }, 40, 6, true), K, 'HoodNeck'));
+  },
   chain(N, H) {
     const S = M.steel(), g = GOLD(), P = (u, v, off = 0) => { const th = (u - .5) * TAU, f = max(0, cos(th)), y = lerp(1.41 - .055 * f ** 5, 1.86, v), k = v < .5 ? 1 : sqrt(max(0, 1 - ((v - .5) / .5) ** 2.4)), b = lerp(.97, 1, smooth(0, .4, v)); return [(.198 + off) * k * b * sin(th), y, ((.21 + .032 * f ** 4) + off) * k * b * cos(th) + .008]; };
     H.add(mesh(surf((u, v) => P(u, v), 56, 26, true), S, 'FullHelm'), mesh(edge(P, 0, .013), g, 'HelmTrim'));
@@ -208,6 +243,10 @@ export const HAND = {
     for (const y of [.09, -.01]) ha.add(mesh(new THREE.TorusGeometry(.095, .012, 6, 20).rotateX(PI / 2).translate(0, y, 0), WINE(), 'CuffRing'));
     for (let f = 0; f < 3; f++) ha.add(mesh(cone([(f - 1) * .045, -.07, -.045], [(f - 1) * .05, -.05, -.095], .024, 4), M.red(), 'Knuckle'));
   },
+  leather(ha, s) {
+    ha.add(mesh(new THREE.CylinderGeometry(.106, .094, .125, 18).translate(0, .045, 0), CUFF(), 'LeatherGloves')); for (const [y, R] of [[.107, .107], [-.012, .097]]) ha.add(mesh(new THREE.TorusGeometry(R, .012, 6, 22).rotateX(PI / 2).translate(0, y, 0), BOOT(), 'CuffRing'));
+    ha.add(mesh(ball(0, -.07, -.03, .083, .072, .047), BOOT(), 'HandPlate'));
+  },
   chain(ha, s) {
     ha.add(mesh(new THREE.CylinderGeometry(.09, .096, .11, 16).translate(0, .04, 0), M.mail(), 'ChainGloves'));
     for (const y of [.095, -.015]) ha.add(mesh(new THREE.TorusGeometry(.094, .012, 6, 20).rotateX(PI / 2).translate(0, y, 0), TAN(), 'CuffRing'));
@@ -223,6 +262,10 @@ export const FOOT = {
     const band = (y0, y1, r0, r1, m, n) => kn.add(mesh(surf((u, v) => { const th = (u - .5) * TAU, r = lerp(r0, r1, v); return [r * sin(th), lerp(y0, y1, v), r * cos(th) * 1.05]; }, 26, 4, true), m, n));
     band(-.17, .01, .117, .137, M.red(), 'DragonskinBoots'); band(-.245, -.165, .113, .119, M.pale(), 'BootBand');
     for (const [y, r] of [[.01, .137], [-.17, .121], [-.245, .116]]) kn.add(mesh(new THREE.TorusGeometry(r, .013, 6, 24).rotateX(PI / 2).scale(1, 1, 1.05).translate(0, y, 0), WINE(), 'BootTrim'));
+  },
+  leather(kn, s) { // wide boots, sewn at the side
+    const Q = (u, v) => { const th = (u - .5) * TAU, r = lerp(.118, .142, v) + .004 * sin(v * 14); return [r * sin(th), lerp(-.27, .0, v), r * cos(th) * 1.05]; }; kn.add(mesh(surf(Q, 28, 8, true), BOOT(), 'LeatherBoots'));
+    for (const [y, r, w] of [[.0, .142, .018], [-.255, .121, .013]]) kn.add(mesh(new THREE.TorusGeometry(r, w, 6, 26).rotateX(PI / 2).scale(1, 1, 1.05).translate(0, y, 0), CUFF(), 'BootTrim'));
   },
   chain(kn, s) {
     kn.add(mesh(surf((u, v) => { const th = (u - .5) * TAU, r = lerp(.112, .13, v); return [r * sin(th), lerp(-.26, -.01, v), r * cos(th) * 1.05]; }, 26, 5, true), M.mail(), 'ChainBoots'));

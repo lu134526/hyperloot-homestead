@@ -1,5 +1,6 @@
 // HyperLoot character, modelled from the CC0 layered artwork. 1 unit = 1000 px of the original, feet at y 0, facing +z.
 import { THREE, rng, lerp, clamp, smooth, noise, cnv, tex, normalFrom, surf, tube, curve } from './kit.js';
+import { fight, settle, stand, style, reach, digging, upright } from './moves.js';
 import { CHEST, WAIST, HEAD, HAND, FOOT } from './gear.js';
 import { arm, weapon, pickaxe, sickle } from './weapons.js';
 import { crown } from './aura.js';
@@ -12,6 +13,7 @@ export const mesh = (g, m, name) => { const o = new THREE.Mesh(g, m); o.userData
 export const node = (name, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.name = name; g.position.set(x, y, z); return g; };
 
 export const OUTFITS = [
+  { id: 'leather', th: 'Leather', face: 'aurum', eye: 'blue', book: 'book', kind: 'leather', glove: '#85603a', boot: '#7d5531', cuff: '#6a4a2a', gem: '#1fae4b', hem: .66 }, // the first set he makes
   { id: 'obsidian', th: 'Obsidian', face: 'aurum', eye: 'opened', book: 'tome', kind: 'stone', robe: '#7b7e86', robe2: '#3b3c40', trim: null, cape: null, hood: '#6d7078', hoodIn: '#17171a', scarf: '#2a2826', glove: '#6b6e76', boot: '#7b7e86', cuff: '#8d9098', gem: '#1fae4b', hem: .3 },
   { id: 'crimson', th: 'Crimson', face: 'vulpes', eye: 'opened', book: 'tome', kind: 'red', robe: '#b32835', robe2: '#6d0913', trim: 1, cape: '#bd2130', hood: '#a8525e', hoodIn: '#6a2b38', scarf: '#3f6cb0', glove: '#5d5148', boot: '#7b532c', cuff: '#94693c', gem: '#e2202c', hem: .16, back: '#345fa8' },
   { id: 'divine', th: 'Divine', tribe: 1, face: 'nimbus', eye: 'blue', book: 'grimoire', kind: 'white', robe: '#efe5d3', robe2: '#f8eedc', trim: 1, cape: '#f3ead9', hood: '#efe6d6', hoodIn: '#a99d8c', scarf: '#f2e8d6', glove: '#e2cfb4', boot: '#ecdcc2', cuff: '#d98a2c', gem: '#17b04c', hem: .2, back: '#f2e8d6' },
@@ -27,6 +29,7 @@ export const ITEMS = {
   demon: ['Demon Crown', 'Demon Husk', 'Demonhide Belt', "Demon's Hands", 'Demonhide Boots'],
   dragon: ["Dragon's Crown", 'Dragonskin Armor', 'Dragonskin Belt', 'Dragonskin Gloves', 'Dragonskin Boots'],
   divine: ['Divine Hood', 'Divine Robe', 'Brightsilk Sash', 'Divine Gloves', 'Divine Slippers'],
+  leather: ['Leather Hood', 'Leather Armor', 'Leather Belt', 'Leather Gloves', 'Leather Boots'],
   chain: ['Full Helm', 'Chain Mail', 'Mesh Belt', 'Chain Gloves', 'Chain Boots'],
   obsidian: ['Obsidian Hood', 'Obsidian Robe', 'Obsidian Sash', 'Obsidian Gloves', 'Obsidian Boots'],
   crimson: ['Crimson Hood', 'Crimson Robe', 'Crimson Scarf', 'Crimson Gloves', 'Crimson Boots'],
@@ -267,7 +270,7 @@ export function makeHero(gear, art) {
   }
   // ---- amulet and halo go with the chest piece
   o = C; slot = 'style';
-  const am = N.amulet = node('Amulet', 0, 1.25, o.cape || bulk ? .4 : slim ? .3 : .335); body.add(am);
+  const am = N.amulet = node('Amulet', 0, W.kind === 'leather' && !bulk ? 1.31 : 1.25, W.kind === 'leather' && !bulk ? .29 : o.cape || bulk ? .4 : slim ? .3 : .335); body.add(am);
   const plain = o.kind === 'bare'; if (!plain) { am.add(mesh(new THREE.OctahedronGeometry(.045, 0).scale(.85, 1.25, .8), flat(o.gem, .12, .1, { emissive: o.gem, emissiveIntensity: .55, flatShading: true }), 'Gem'));
   for (const q of [[.3, .5, .4], [1.2, .2, -.6], [-.5, 1.1, .2]]) am.add(mesh(new THREE.TorusGeometry(.056, .0075, 6, 22).rotateX(q[0]).rotateY(q[1]).rotateZ(q[2]), gold, 'AmuletWire')); }
 
@@ -306,7 +309,7 @@ export function makeHero(gear, art) {
   // ---- feet
   const fat = bulk ? 1.2 : 1;
   o = F; slot = 'foot';
-  const boot = memo('boot' + F.id, () => { const bt = new Paint(256, 256, o.boot, o.kind === 'demon' ? .18 : o.kind === 'chain' ? .35 : .82); if (o.kind === 'chain') { bt.y.fillStyle = 'rgb(0,90,200)'; bt.y.fillRect(0, 0, 256, 256); } bt.grain(900, .2, r).folds(6, .2, r); return bt.mat({}, 1); }); const cuffM = o.trim && o.kind !== 'red' ? gold : flat(o.cuff, .85), sole = flat(o.kind === 'red' ? '#4d1f16' : '#26262a', .9);
+  const boot = memo('boot' + F.id, () => { const bt = new Paint(256, 256, o.boot, o.kind === 'demon' ? .18 : o.kind === 'chain' ? .35 : .82); if (o.kind === 'chain') { bt.y.fillStyle = 'rgb(0,90,200)'; bt.y.fillRect(0, 0, 256, 256); } bt.grain(900, o.kind === 'leather' ? .07 : .2, r).folds(6, .2, r); return bt.mat({}, 1); }); const cuffM = o.trim && o.kind !== 'red' ? gold : flat(o.cuff, .85), sole = flat(o.kind === 'red' ? '#4d1f16' : '#26262a', .9);
   for (const s of [-1, 1]) {
     const L = s < 0 ? 'R' : 'L', hip = N['hip' + L] = node('Hip' + L, s * (bulk ? .19 : slim ? .165 : .185), .62, 0), kn = N['knee' + L] = node('Knee' + L, 0, -.27, 0); root.add(hip); hip.add(kn);
     hip.add(mesh(new THREE.CapsuleGeometry(.108, .16, 6, 18).scale(fat, 1, fat).translate(0, -.1, 0), steel, 'Thigh'), mesh(new THREE.SphereGeometry(.082, 16, 12).translate(0, -.27, 0), pale, 'KneeJoint'));
@@ -330,67 +333,47 @@ export function makeHero(gear, art) {
   arm(gear.weapon, held, bi, art); if (arms && arms.type !== 'book') { N.hold = holdOf(arms.id); strap(N, held, arms.type); N.reach = reachFor(N, held, arms.type); }
   if (SLOTS.every((k) => gear[k] === gear.head)) { slot = 'set'; crown(gear.head, N); } // all five of one kind
   const glow = arms?.glow || o.glow || '#8fe9ff';
-  root.userData = { N, glow, hold: arms?.type || '', stride: o.hem < .25 ? .6 : 1, ringY: D.kind === 'dragon' ? 2.06 : D.kind === 'demon' ? 2.12 : 2 }; // long robes take shorter steps
+  root.userData = { N, glow, hold: arms?.type || '', arm: arms?.id || '', stride: o.hem < .25 ? .6 : 1, ringY: D.kind === 'dragon' ? 2.06 : D.kind === 'demon' ? 2.12 : 2 }; // long robes take shorter steps
   return root;
 }
 
-// ph: stride phase, w: 0..1 walking, c: 0..1 progress of a cast (0 = none), t: seconds
+// ph: stride phase, w: 0..1 walking, c: 0..1 progress of a cast (0 = none), t: seconds. How the joints follow and where the feet stand is in moves.js
 export function poseHero(root, t, ph, w, c = 0) {
-  root.userData.stroke = c > 0; const N = root.userData.N, g = w * root.userData.stride, S = sin(ph), K = cos(ph), k = c > 0 ? sin(PI * c) ** .6 : 0, br = sin(t * 1.9);
-  N.hipL.rotation.x = -S * .62 * g; N.hipR.rotation.x = S * .62 * g;
-  N.kneeL.rotation.x = g * (.12 + .75 * max(0, K)); N.kneeR.rotation.x = g * (.12 + .75 * max(0, -K));
-  N.body.position.y = .035 * abs(K) * w - .02 * w + br * .006 * (1 - w) + .04 * k;
-  N.body.rotation.set(.07 * w - .08 * k, S * .09 * w, S * -.045 * w);
-  N.robe.rotation.set(.03 * w, 0, S * .05 * w); if (N.back) N.back.rotation.x = .02 + .2 * w + .03 * sin(ph * 2) * w + br * .01; if (N.tail) N.back.rotation.y = sin(t * 1.3) * .13 - S * .16 * w;
-  N.head.rotation.set(-.05 * w + br * .015 - .1 * k, -S * .06 * w + sin(t * .55) * .12 * (1 - w) * (1 - k), sin(t * .8) * .02);
-  const u = root.userData, cut = c > 0 && u.cut, hold = cut ? 'cut' : u.s >= .5 && u.hold !== 'book' ? '' : u.hold; // cut: with the sickle. The weapon on his back leaves the hand free
-  if (hold === 'book') { N.shoulderR.rotation.set(-.12 + br * .02 + S * -.07 * w - 1.15 * k, 0, -.78 - .2 * k); N.elbowR.rotation.set(-1.18 + br * .03 + .55 * k, 0, 0); N.handR.rotation.set(-.25, 0, 0); }
-  else if (!hold) { N.shoulderR.rotation.set(S * -.55 * w + br * .02 - 1.5 * k, 0, -.3 - .2 * k); N.elbowR.rotation.set(-.5 - .25 * max(0, S) * w, 0, 0); N.handR.rotation.set(-.1, 0, 0); }
-  else if (hold === 'wand') { const { arm: A, swing, hand } = N.hold; N.shoulderR.rotation.set(A[0] + br * .02 - S * swing * w - 1.2 * k, 0, A[1] + .15 * k); N.elbowR.rotation.set(A[2] + br * .02 + .67 * k, 0, 0); N.handR.quaternion.copy(hand).slerp(FIST, k); }
+  const u = root.userData, N = u.N; u.stroke = c > 0; if (u.back) ph = -ph; // walking backwards
+  const g = w * u.stride, S = sin(ph), K = cos(ph), S2 = sin(ph - .28), k = c > 0 ? sin(PI * c) ** .6 : 0, br = sin(t * 1.9), idle = (1 - w) * (1 - k); u.floor = 1; u.lift = br * .004 * idle;
+  const lean = Math.tanh(2.6 * sin(t * .37)) * idle, look = (sin(t * .55) * .1 + sin(t * .21 + 1) ** 5 * .5) * idle; u.sway = .034 * lean - .022 * K * w; // standing he puts his weight on one leg, then on the other
+  const cutting = c > 0 && u.cut, low = cutting ? k : k * .4;
+  N.hipL.rotation.set(-(S * .64 + .1) * g - .3 * low - .16 * max(0, -lean), 0, -u.sway / .62 + .03); N.hipR.rotation.set((S * .64 - .1) * g + .12 * low - .16 * max(0, lean), 0, -u.sway / .62 - .03);
+  N.kneeL.rotation.x = g * (.14 + 1.05 * max(0, cos(ph + .4)) ** 1.4) + .5 * low + .3 * max(0, -lean); N.kneeR.rotation.x = g * (.14 + 1.05 * max(0, -cos(ph + .4)) ** 1.4) + .5 * low + .3 * max(0, lean);
+  N.body.rotation.set(.1 * w + .012 * br * idle - .08 * k + (cutting ? .3 * k : 0), S * .17 * w, K * .045 * w - .035 * lean);
+  N.robe.rotation.set(.04 * w, -S * .07 * w, S * .05 * w); if (N.back) N.back.rotation.set(.02 + .26 * w + .05 * sin(ph * 2) * w + br * .02, 0, S * .05 * w); if (N.tail) N.back.rotation.y = sin(t * 1.3) * .13 - S * .16 * w;
+  N.head.rotation.set(-.07 * w + br * .015 - .1 * k + (cutting ? -.1 * k : 0), -S * .15 * w + look, sin(t * .8) * .02 + .03 * lean - K * .03 * w);
+  const cut = cutting, hold = cut ? 'cut' : u.s >= .5 && u.hold !== 'book' ? '' : u.hold; // cut: with the sickle. The weapon on his back leaves the hand free
+  if (hold === 'book') { N.shoulderR.rotation.set(-.12 + br * .02 + S2 * -.12 * w - 1.15 * k, 0, -.78 - .2 * k); N.elbowR.rotation.set(-1.18 + br * .03 + .55 * k, 0, 0); N.handR.rotation.set(-.25, 0, 0); }
+  else if (!hold) { N.shoulderR.rotation.set(S2 * -.72 * w + br * .025 - 1.5 * k, 0, -.26 - .2 * k - .03 * br * idle); N.elbowR.rotation.set(-.42 - .55 * max(0, S2) * w - .25 * w, 0, 0); N.handR.rotation.set(-.1 - .15 * S2 * w, 0, 0); }
+  else if (hold === 'wand') { const { arm: A, swing, hand } = N.hold; N.shoulderR.rotation.set(A[0] + br * .02 - S2 * swing * 1.5 * w - 1.2 * k, 0, A[1] + .15 * k); N.elbowR.rotation.set(A[2] + br * .02 + .67 * k, 0, 0); N.handR.quaternion.copy(hand).slerp(FIST, k); }
   else { // up, a stroke, and back again
-    const a = smooth(0, .27, c), b = smooth(.27, .4, c), d = smooth(.6, 1, c), m = a - d, { arm: A, swing, hand } = cut ? u.hold === 'book' ? OPEN : FREE : N.hold; N.shoulderR.rotation.set(lerp(A[0], -.08, m) + br * .02 - S * swing * w - 2.3 * a + 1.5 * b + .8 * d, 0, lerp(A[1], -.3, m)); N.elbowR.rotation.set(lerp(A[2], -1.08, m) + br * .02 + .45 * a + .35 * b - .8 * d, 0, 0); N.handR.quaternion.copy(hand).slerp(FIST, m); N.body.rotation.y += .45 * a - 1.05 * b + .6 * d;
+    const a = smooth(0, .27, c), b = smooth(.27, .4, c), d = smooth(.6, 1, c), m = a - d, { arm: A, swing, hand } = cut ? u.hold === 'book' ? OPEN : FREE : N.hold; N.shoulderR.rotation.set(lerp(A[0], -.08, m) + br * .02 - S2 * swing * 1.3 * w - 2.3 * a + 1.5 * b + .8 * d, 0, lerp(A[1], -.3, m)); N.elbowR.rotation.set(lerp(A[2], -1.08, m) + br * .02 + .45 * a + .35 * b - .8 * d, 0, 0); N.handR.quaternion.copy(hand).slerp(FIST, m); N.body.rotation.y += -.6 * a + 1.35 * b - .75 * d; N.head.rotation.y += .4 * a - .9 * b + .5 * d;
   }
-  N.shoulderL.rotation.set(S * .55 * w + br * .02 - .55 * k, 0, .52 + .5 * k); N.elbowL.rotation.set(-.62 - .25 * max(0, -S) * w, 0, 0);
+  N.shoulderL.rotation.set(S2 * .72 * w + br * .025 - .55 * k, 0, .3 + .5 * k + .03 * br * idle); N.elbowL.rotation.set(-.46 - .55 * max(0, -S2) * w - .25 * w - .3 * k, 0, 0); N.handL.rotation.set(-.1 + .15 * S2 * w, 0, 0);
   const a = c * PI * 4, R = .95 * k; // while casting the book circles the body
   N.book.position.set(lerp(-.6, -cos(a) * 1.0, k), 1.66 + sin(t * 1.7) * .035 - .5 * k, lerp(.36, sin(a) * 1.0, k));
   N.book.rotation.set(sin(t * 1.1) * .06, sin(t * .7) * .18 + a, sin(t * 1.3) * .05);
-  N.ring.position.y = root.userData.ringY + sin(t * 1.5 + 1) * .02; N.ring.rotation.set(.16, t * .5, .1);
+  N.ring.position.y = u.ringY + sin(t * 1.5 + 1) * .02; N.ring.rotation.set(.16, t * .5, .1);
   if (N.glow) N.glow(t); if (N.wings) { const f = .07 * sin(t * 1.15) + .1 * w * sin(ph * 2) - .1 * w + .5 * k; N.wings.visible = true; N.wingL.rotation.set(0, -f, f * .3); N.wingR.rotation.set(0, f, -f * .3); } // the wings breathe, and open with every stroke
+  style(root, t, ph, c > 0 ? 0 : w); stand(root);
 }
 
-// ---- the fights in the dungeon: how he strikes and what his skills look like, laid over poseHero. c: 0..1 how far into the move
-const DW = new THREE.Vector3(), DV = new THREE.Vector3(), QW = new THREE.Quaternion(), TURN = PI * 2;
-export function poseFight(root, move, c, t, turns = 1) {
-  const u = root.userData, N = u.N, B = N.body.position, size = root.scale.x, K = smooth(0, .12, c) * (1 - smooth(.86, 1, c)), up = (a, b) => smooth(a, b, c), book = u.hold === 'book'; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); if (!move) return;
-  const to = (o, x, y, z, k = K) => { const r = o.rotation; r.set(lerp(r.x, x, k), lerp(r.y, y, k), lerp(r.z, z, k)); };
-  const point = (x, y, z, k = K) => { if (book) return; DW.set(0, 1, 0).applyQuaternion(N.grip.quaternion).applyQuaternion(N.mount.quaternion); N.handR.quaternion.slerp(QW.setFromUnitVectors(DW, DV.set(x, y, z).normalize()), k); }; // where the weapon points, seen from the fist: 0,-1,0 goes on along the arm
-  const legs = (wide, low, step = 0) => { for (const [L, q] of [['L', 1], ['R', -1]]) { to(N['hip' + L], -low * .55 - step * q, 0, q * wide); to(N['knee' + L], low, 0, 0); } B.y -= .2 * low * K; };
-  const arms = (rx, rz, re, lx, lz, le) => { to(N.shoulderR, rx, 0, rz); to(N.elbowR, re, 0, 0); to(N.shoulderL, lx, 0, lz); to(N.elbowL, le, 0, 0); };
-  const air = (h, a, b) => { root.position.y = h * size * Math.sin(PI * clamp((c - a) / (b - a))); };
-  if (move === 'spin') { const s = up(.1, .84); arms(-.35, -1.5, -.05, -.2, 1.35, -.15); point(0, -1, .12); legs(.28, .5); to(N.body, .16, 0, .08); root.rotation.y = -TURN * turns * s; air(.16, .1, .84); }
-  else if (move === 'turn') { arms(-.5, -1.4, -.1, -.3, 1.1, -.4); point(0, -1, .15); legs(.22, .4); to(N.body, .12, 0, 0); root.rotation.y = -TURN * up(.08, .62); }
-  else if (move === 'slash') { const m = up(.18, .44); arms(-1.1 - .35 * m, lerp(-1.75, .75, m), -.12, .35, .75, -.7); point(0, -1, .1); legs(.2, .35, .3); to(N.body, .16, lerp(-.75, .8, m), 0); }
-  else if (move === 'smash') { const m = up(.24, .42); arms(lerp(-3.0, -.85, m), -.12, lerp(-.7, -.1, m), lerp(-2.8, -.8, m), .1, -.5); point(0, -1, lerp(-.5, .35, m)); legs(.18, .3 + .5 * m); to(N.body, lerp(-.25, .45, m), 0, 0); air(.4, .08, .42); }
-  else if (move === 'poke') { const m = up(.1, .34); arms(lerp(-.7, -1.62, m), lerp(-.4, -.05, m), lerp(-1.6, -.05, m), -.3 + .9 * m, .6, -.8); point(0, -1, .1); legs(.12, .35, .4 * m); to(N.body, .2 * m, lerp(-.5, .25, m), 0); }
-  else if (move === 'circle') { arms(-2.2 + .5 * Math.cos(c * TURN * 1.5), -.4 + .5 * Math.sin(c * TURN * 1.5), -.3, -.5, .8, -.5); point(0, -1, .2); to(N.body, -.1, .3 * Math.sin(c * TURN), 0); air(.1, .1, .8); }
-  else if (move === 'sweep') { const m = up(.34, .56); arms(-1.0 - .3 * m, lerp(-1.95, .85, m), -.1, lerp(-.9, .6, m), .9, -.4); point(0, -1, .05); legs(.3, .75); to(N.body, .12, lerp(-1.0, .9, m), 0); root.rotation.y = lerp(.45, -.45, m) * -K; }
-  else if (move === 'bat') { const m = up(.3, .6); arms(-1.35, lerp(-1.4, .4, m), -.2, -1.2, lerp(.2, -.6, m), -.9); point(0, -1, .15); legs(.32, .55); to(N.body, .1, lerp(-.8, .7, m), 0); root.rotation.y = -TURN * up(.12, .58); }
-  else if (move === 'dash') { const m = up(.22, .4), n = up(.48, .62); arms(lerp(.7, -1.1, m) - .4 * n, lerp(-1.1, .6, m) - 1.9 * n, -.15, .9, .5, -.4); point(0, -1, .1); legs(.1, .7, .55); to(N.body, .5 - .25 * n, lerp(-.6, .6, m) - 1.1 * n, 0); }
-  else if (move === 'draw') { const m = up(.3, .4); arms(lerp(-.75, -.95, m), lerp(.55, -1.5, m), lerp(-1.3, -.08, m), lerp(-.7, .3, m), lerp(-.25, .9, m), lerp(-1.3, -.3, m)); point(lerp(-.6, 0, m), lerp(-.2, -1, m), lerp(-.8, .05, m)); legs(.22, 1.05 - .35 * m, .45); to(N.body, .42 - .15 * m, lerp(.75, -.45, m), 0); to(N.head, -.2, lerp(-.5, .3, m), 0); }
-  else if (move === 'leap' || move === 'flip') { const e = move === 'flip' ? .58 : .54, m = up(e - .1, e + .02), f = up(.14, .28) * (1 - m); arms(lerp(-2.95, -.75, m), -.1, lerp(-.6, -.05, m), lerp(-2.8, -.7, m), .06, lerp(-.7, -.4, m)); point(0, -1, lerp(-.4, .3, m)); legs(.2, .55 + .7 * f + .35 * m); to(N.body, lerp(-.3, .6, m), 0, 0); air(move === 'flip' ? 1.75 : 1.35, .16, e); if (move === 'flip') { const a = TURN * up(.2, e - .06), h = .85 * size; root.rotation.x = a; root.position.y += h * (1 - Math.cos(a)); root.position.z = -h * Math.sin(a); } }
-  else if (move === 'raise') { const m = up(.12, .4); arms(lerp(-.6, -2.95, m), -.15, -.12, lerp(-.4, -2.6, m), .35, -.2); point(0, -1, .05); to(N.body, -.16, 0, 0); to(N.head, -.35, 0, 0); legs(.12, .25, .15); air(.34, .1, .95); }
-  else if (move === 'plant') { const m = up(.36, .5); arms(lerp(-2.7, -.95, m), -.1, lerp(-.3, -.5, m), lerp(-2.5, -.9, m), .1, -.6); point(0, lerp(-1, .15, m), lerp(-.1, -1, m)); legs(.16, .3 + .8 * m, .3 * m); to(N.body, lerp(-.15, .35, m), 0, 0); air(.5, .08, .46); }
-  else if (move === 'aim') { const j = Math.sin(t * 47) * .02; arms(-1.6 + j, -.05, -.05, -1.45, -.35, -.35); point(0, -1, .08); legs(.26, .6, .35); to(N.body, -.12 + j, .2, 0); }
-  else if (move === 'read' || move === 'lift') { const m = up(.14, .45), high = move === 'lift'; arms(high ? -2.5 * m - .3 : -1.5, high ? -.75 : -.3, -.2, high ? -2.5 * m - .3 : -1.5, high ? .75 : .3, -.2); to(N.body, high ? -.16 : .08, 0, 0); to(N.head, high ? -.3 : .1, 0, 0); legs(.1, .3, .2); air(high ? .55 : .2, .08, .95); N.book.position.lerp(DV.set(0, high ? 2.75 : 1.4, high ? .1 : .95), K); N.book.rotation.set(0, high ? c * TURN * 2 : Math.sin(t * 30) * .05, 0); }
-}
+// ---- the fights in the dungeon, laid over poseHero: see moves.js
+export function poseFight(root, move, c, t, turns = 1, guard = 0, v = 0) { const u = root.userData; fight(root, move, c, t, turns, guard, v); settle(root, t, true); carry(root, u.kind, u.kindK, t); }
 
 // what the body does besides walking, laid over poseHero. kind: fish, garden, sit or sleep; k: 0..1 how far into it; p: the movement of the moment
-export function poseAct(root, kind, k, t, p = 0) { act(root, kind, k, t, p); carry(root, kind, k, t); const N = root.userData.N, rest = k > .3 && (kind === 'sleep' || kind === 'sit'); if (N.aura) N.aura.visible = !rest; if (N.wings) { N.wings.visible = !(rest && kind === 'sleep'); if (rest) { N.wingL.rotation.set(0, .9 * k, 0); N.wingR.rotation.set(0, -.9 * k, 0); } } }
+export function poseAct(root, kind, k, t, p = 0) { const u = root.userData; u.kind = kind; u.kindK = k; act(root, kind, k, t, p); if (!u.deep) { u.busy = kind === 'dig' && k > .3; if (kind !== 'dig') u.grip = undefined; settle(root, t, u.busy); carry(root, kind, k, t); if (u.busy) upright(u.N); } const N = root.userData.N, rest = k > .3 && (kind === 'sleep' || kind === 'sit'); if (N.aura) N.aura.visible = !rest; if (N.wings) { N.wings.visible = !(rest && kind === 'sleep'); if (rest) { N.wingL.rotation.set(0, .9 * k, 0); N.wingR.rotation.set(0, -.9 * k, 0); } } }
 // The weapon goes from the hand to the back and from there to the hand again: s 0 in the hand, 1 on the back, half way the hand is at the back
 const QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), PA = new THREE.Vector3(), PB = new THREE.Vector3(), MA = new THREE.Matrix4(), SA = new THREE.Vector3();
 function carry(root, kind, k, t) {
   const u = root.userData, N = u.N, W = N.weapon, busy = kind && k > .4, asleep = busy && kind === 'sleep'; const cut = u.stroke && u.cut, free = !N.reach || u.s >= .5; N.tool.visible = !!busy && kind === 'dig' && free; N.cutter.visible = !!cut && free; W.visible = !asleep; if (!N.reach) return;
-  const back = busy || cut || u.away, now = u.stroke, dt = t - (u.t ?? -99); u.t = t; if (back) u.rest = 0; else u.rest = (u.rest || 0) + max(0, dt); // away: he is at work, or on his way there. Afterwards he waits a while before he draws
+  const back = busy || cut || u.away || u.stow, now = u.stroke, dt = t - (u.t ?? -99); u.t = t; if (back) u.rest = 0; else u.rest = (u.rest || 0) + max(0, dt); // away: he is at work, or on his way there. Afterwards he waits a while before he draws
   let s = u.s ?? 0; if (dt < 0 || dt > 1 || asleep) s = back ? 1 : 0; else { if (back) u.way = 1; else if (now || u.rest > 4) u.way = 0; s = u.way ? min(1, s + dt / (cut ? .25 : .85)) : max(0, s - dt / (u.stroke ? .3 : .85)); } u.s = s; // what he has begun he finishes
   const home = (o) => { if (W.parent !== o) o.add(W); W.position.set(0, 0, 0); W.quaternion.identity(); }, R = N.reach;
   if (s > 0 && s < 1) { const r = smooth(0, .42, s) * (1 - smooth(.58, 1, s)); for (const [o, x, z] of [[N.shoulderR, R.arm[0], R.arm[1]], [N.elbowR, R.arm[2], 0]]) o.rotation.set(lerp(o.rotation.x, x, r), lerp(o.rotation.y, 0, r), lerp(o.rotation.z, z, r)); N.handR.quaternion.slerp(R.hand, r); N.body.rotation.y += .16 * r; }
@@ -400,28 +383,32 @@ function carry(root, kind, k, t) {
   PB.set(0, -R.slip * smooth(.05, .4, s), 0).applyQuaternion(QA); W.position.copy(PA).add(PB).lerp(N.sheath.position, smooth(.38, .5, s)); W.quaternion.copy(QA);
 }
 function act(root, kind, k, t, p = 0) {
-  const N = root.userData.N, B = N.body.position, hold = root.userData.hold, free = hold !== 'book'; B.z = B.x = 0; root.position.set(0, 0, 0); root.rotation.y = 0;
-  if (!kind || k <= 0) return;
+  const N = root.userData.N, u = root.userData, hold = u.hold, free = hold !== 'book'; root.position.set(0, (u.hop || 0) * root.scale.x, 0); root.rotation.y = u.turn || 0;
+  if (!kind || k <= 0) return; if (kind === 'sit' || kind === 'sleep' || DANCES[kind]) { u.floor = 1 - k; u.lift *= 1 - k; } else u.sway *= 1 - k;
   const to = (o, x, y, z) => { const r = o.rotation; if (o === N.handR) { o.quaternion.slerp(Q3.setFromEuler(E3.set(x, y, z)), k); return; } r.set(lerp(r.x, x, k), lerp(r.y, y, k), lerp(r.z, z, k)); };
-  const bend = (a) => { to(N.body, a, 0, 0); B.y += .62 * (1 - cos(a)) * k; B.z = -.62 * sin(a) * k; }; // from the hips
+  const bend = (a, y = 0, z = 0) => to(N.body, a, y, z), legs = (step, low) => { to(N.hipR, -step - low * .52, 0, -.12); to(N.kneeR, low, 0, 0); to(N.hipL, step - low * .52, 0, .12); to(N.kneeL, low + max(0, step) * .3, 0, 0); }; // the feet find the ground by themselves
   if (free && kind !== 'dig') { to(N.handR, -.15, 0, 0); if (kind === 'fish') { to(N.shoulderR, -.15, 0, -.3); to(N.elbowR, -.7, 0, 0); } }
-  if (kind === 'reach') { bend(-.05); to(N.shoulderR, -2.5 - p * .2, 0, .06); to(N.elbowR, -.15 - p * .35, 0, 0); to(N.shoulderL, -2.35 - p * .25, 0, -.06); to(N.elbowL, -.2 - p * .3, 0, 0); to(N.head, -.35, 0, 0); }
-  else if (kind === 'dig') { bend(.02 + p * .3); to(N.shoulderR, -2.5 + p * 1.55, 0, -.12); to(N.elbowR, -.75 + p * .4, 0, 0); to(N.handR, 0, PI / 2, 0); to(N.shoulderL, -1.9 + p * 1.1, 0, .05); to(N.elbowL, -1.0 + p * .4, 0, 0); to(N.head, .1, 0, 0); if (!free) N.book.position.lerp(V3.set(.95, 1.5, .1), k); }
+  if (kind === 'reach') { bend(-.05 - p * .05, sin(t * 1.3) * .08); to(N.shoulderR, -2.5 - p * .2, 0, .06); to(N.elbowR, -.15 - p * .35, 0, 0); to(N.shoulderL, -2.35 - p * .25, 0, -.06); to(N.elbowL, -.2 - p * .3, 0, 0); to(N.head, -.35 - p * .08, sin(t * 1.3) * .2, sin(t * 1.9) * .08); N.body.rotation.z += sin(t * 1.9) * .05 * k; u.lift += p * .045 * k; u.sway += sin(t * 1.9) * .02 * k; } // on his toes
+  else if (kind === 'dig') { bend(-.2 + p * .66, -.46 + p * .78, .09 - p * .17); u.sway += (.035 - p * .075) * k; u.lift += (1 - p) * .015 * k; legs(.16 + p * .3, .14 + p * .66); digging(root, k, p); if (!(u.s >= .5 || !N.reach)) u.two = 0; to(N.head, .12 - p * .2, .3 - p * .4, 0); if (!free) N.book.position.lerp(V3.set(.95, 1.5, .1), k); }
   else if (DANCES[kind]) { // p: seconds
     const m = moves(kind, p), size = root.scale.x, leg = .31; for (const [L, q, a, l] of [['L', 1, 0, 10], ['R', -1, 5, 14]]) { to(N['shoulder' + L], m[a], 0, q * m[a + 1]); to(N['elbow' + L], m[a + 2], 0, q * m[a + 3]); to(N['hand' + L], 0, 0, q * m[a + 4] * .6); to(N['hip' + L], m[l], 0, q * m[l + 1]); to(N['knee' + L], m[l + 2], 0, q * m[l + 3]); }
-    bend(m[18]); const b = N.body.rotation; b.z = lerp(b.z, m[19], k); B.x = .62 * sin(b.z) * k; to(N.head, m[20], m[21], m[22]); let drop = 9; for (const L of ['L', 'R']) { const h = N['hip' + L].rotation, n = N['knee' + L].rotation; drop = min(drop, leg * (1 - cos(h.x) * cos(h.z)) + leg * (1 - cos(h.x + n.x) * cos(h.z + n.z))); }
+    bend(m[18]); const b = N.body.rotation; b.z = lerp(b.z, m[19], k); to(N.head, m[20], m[21], m[22]); let drop = 9; for (const L of ['L', 'R']) { const h = N['hip' + L].rotation, n = N['knee' + L].rotation; drop = min(drop, leg * (1 - cos(h.x) * cos(h.z)) + leg * (1 - cos(h.x + n.x) * cos(h.z + n.z))); }
     root.position.set(m[25] * size * k, (m[24] - drop) * size * k, 0); root.rotation.y = m[23] * k;
   }
-  else if (kind === 'fish') { to(N.shoulderL, -.95 - p * .9, 0, .12); to(N.elbowL, -.55, 0, 0); bend(.05 - p * .16); }
-  else if (kind === 'garden') { bend(.38 + p * .14); to(N.shoulderL, -1.15 - p * .35, 0, .1); to(N.elbowL, -.35, 0, 0); to(N.shoulderR, -1.0 + p * .3, 0, -.15); to(N.elbowR, -.5, 0, 0); to(N.head, .2, 0, 0); }
-  else if (kind === 'hold') { for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; to(N['shoulder' + L], -.95 - p * .12, 0, q * -.12); to(N['elbow' + L], -.75, 0, 0); } bend(-.06); to(N.head, .22, 0, 0); N.book.position.lerp(V3.set(.95, 1.35, .1), k); }
+  else if (kind === 'fish') { to(N.shoulderL, -.95 - p * .9, 0, .12); to(N.elbowL, -.55, 0, 0); bend(.05 - p * .24, .16 + sin(t * .8) * .05 - p * .25, sin(t * .5) * .03); legs(-.16 - p * .2, .16 + p * .45); to(N.head, .1 - p * .25, sin(t * .43) * .16, sin(t * .7) * .05);
+    const fight2 = p * sin(t * 23) * .045 * k, calm = k * (1 - min(1, p * 3)), q = t % 12, eye = smooth(3, 3.7, q) * smooth(7, 6.3, q) * calm, tune = smooth(8, 8.5, q) * smooth(11.5, 11, q) * calm; N.body.rotation.z += fight2; N.shoulderL.rotation.x += fight2 * 2; u.sway += (sin(t * .8) * .03 + p * -.03) * k; // the rod shakes when something pulls
+    if (free && eye > .01) { reach(N, 'R', V3.set(-.2, 1.88, .2), null, eye); N.body.rotation.y += sin(q * 1.7) * .22 * eye; N.head.rotation.y += sin(q * 1.7) * .3 * eye; } if (tune > .01) { const b = Math.abs(sin(t * 4.4)); N.head.rotation.x += b * .1 * tune; N.head.rotation.z += sin(t * 4.4) * .12 * tune; N.kneeR.rotation.x += b * .16 * tune; N.hipR.rotation.x -= b * .08 * tune; } } // looks over the water, hums a tune
+  else if (kind === 'garden') { bend(.42 + p * .2, .12 - p * .24, 0); legs(-.3, .75 + p * .22); to(N.shoulderL, -1.15 - p * .35, 0, .1); to(N.elbowL, -.35, 0, 0); to(N.shoulderR, -1.0 + p * .3, 0, -.15); to(N.elbowR, -.5 - (1 - p) * .35, 0, 0); to(N.head, .2, sin(t * .9) * .22, sin(t * 1.3) * .06); u.sway += sin(t * .9) * .035 * k; N.body.rotation.z += sin(t * .9) * .05 * k; N.body.rotation.y += sin(t * .9) * .12 * k;
+    const q = t % 14, w = smooth(8, 8.6, q) * smooth(10.6, 10, q) * k; if (free && w > .01) { reach(N, 'R', V3.set(-.05 + sin(t * 6) * .07, 1.84, .28), null, w); N.body.rotation.x -= .34 * w; N.head.rotation.x -= .15 * w; } } // straightens up and wipes his brow
+  else if (kind === 'hold') { for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; to(N['shoulder' + L], -.95 - p * .12, 0, q * -.12); to(N['elbow' + L], -.75, 0, 0); } bend(-.06, sin(t * 1.5) * .16, sin(t * 1.5) * .06); u.sway += sin(t * 1.5) * .035 * k; to(N.head, .22 + p * .05, sin(t * .8) * .12, sin(t * 1.1) * .13); N.book.position.lerp(V3.set(.95, 1.35, .1), k); } // rocks what he holds
   else if (kind === 'sit') {
-    const s = p * .35; for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; to(N['hip' + L], -1.42 + s * .2, 0, 0); to(N['knee' + L], 1.15 - s, 0, 0); to(N['shoulder' + L], -1.35, 0, q * .42); to(N['elbow' + L], -1.35, 0, 0); }
-    bend(-.12 + s * .4); to(N.robe, N.slim ? -.05 : -.34, 0, 0); if (N.back) N.back.rotation.x += .25 * k;
+    const s = p * .35; for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; const kick = max(0, sin(t * 2.2 + (q > 0 ? 0 : PI))) * .2; to(N['hip' + L], -1.42 + s * .2 - kick * .25, 0, q * .05); to(N['knee' + L], 1.15 - s - kick, 0, 0); to(N['shoulder' + L], -1.35, 0, q * .42); to(N['elbow' + L], -1.35, 0, 0); }
+    bend(-.12 + s * .4 + sin(t * 1.9) * .015, sin(t * .45) * .1, sin(t * .7) * .035); to(N.head, .04 + sin(t * 1.9) * .02, sin(t * .45) * .35, sin(t * .7) * .08); if (free) { const z = t % 16, chin = smooth(5, 5.8, z) * smooth(10, 9.2, z) * k; if (chin > .01) { reach(N, 'L', V3.set(.07, 1.44, .3), null, chin); N.body.rotation.x += .16 * chin; N.head.rotation.z -= .1 * chin; } } to(N.robe, N.slim ? -.05 : -.34, 0, 0); if (N.back) N.back.rotation.x += .25 * k;
     N.book.position.lerp(V3.set(-.15, 1.35, .75), k); N.book.rotation.set(lerp(N.book.rotation.x, .3, k), 0, 0);
   } else if (kind === 'sleep') {
     for (const L of ['L', 'R']) { const q = L === 'L' ? 1 : -1; to(N['hip' + L], 0, 0, q * .04); to(N['knee' + L], .05, 0, 0); to(N['shoulder' + L], -.2, 0, q * .2); to(N['elbow' + L], -.9, 0, 0); }
-    to(N.body, 0, 0, 0); to(N.robe, 0, 0, 0); to(N.head, .1, .25, 0); B.y = lerp(B.y, 0, k);
+    const br = sin(t * 1.25), side = smooth(-.3, .3, sin(t * .11)); to(N.shoulderL, -.62 + br * .03, 0, .02); to(N.elbowL, -1.55 - br * .03, 0, 0); to(N.kneeR, .05 + side * .5, 0, 0); to(N.hipR, -side * .25, 0, -.04 - side * .12); to(N.body, br * .02, 0, 0); to(N.robe, 0, 0, 0); to(N.head, .1 + br * .015, .28 - side * .56, 0); // breathes with a hand on his belly, turns his head now and then
+   
     N.book.position.lerp(V3.set(.95, 1.35, .35 + sin(t * 1.2) * .05), k);
   }
 }

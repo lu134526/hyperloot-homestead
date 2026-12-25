@@ -81,8 +81,8 @@ export function makeSound(ctx, level = { music: .6, nature: .6, fx: .7 }, echo =
     if (b) under(dungeon, now, ahead); else { if (nextBar < now) nextBar = now + .15; while (nextBar < now + ahead) { playBar(nextBar); nextBar += BAR; } }
     wall.frequency.setTargetAtTime(inside ? 700 : 9000, now, .4); brook.gain.setTargetAtTime(water * .055, now, .5); fire.gain.setTargetAtTime(inside ? .12 : camp * .1, now, .5);
     if (now > nextBird) { if (nextBird && !b && night < .5 && rain < .2) bird(now + .05); nextBird = now + between(3.5, 11) * (snow > .2 ? 2.5 : 1); }
-    soak = clamp(soak + (now - last) * (rain > .05 ? 1 / 60 : -1 / 120), 0, 1); last = now; const wet2 = rain * (1 - .65 * soak); // the ear gets used to rain: within a minute it sinks into the background
-    shower.gain.setTargetAtTime(wet2 * .024, now, .8); patter.gain.setTargetAtTime(wet2 * (inside ? .06 : .038), now, .8); wind.gain.setTargetAtTime(b ? .02 : snow > .2 ? .03 : .05, now, 1);
+    soak = clamp(soak + (now - last) * (rain > .05 ? 1 / 60 : -1 / 120), 0, 1); last = now; const wet2 = rain * (1 - .6 * soak); // only a murmur, for people who work with the game open, and within a minute it is quieter still
+    shower.gain.setTargetAtTime(wet2 * .006, now, .8); patter.gain.setTargetAtTime(wet2 * (inside ? .02 : .014), now, .8); wind.gain.setTargetAtTime(b ? .02 : snow > .2 ? .03 : .05 - .03 * Math.min(1, rain), now, 1);
     if (now > nextCricket) { if (nextCricket && night > .5 && rain < .2 && snow < .2) cricket(now + .03, between(.5, 1)); nextCricket = now + between(.7, 2.6); }
     if (now > nextDrip) { if (water > .15) drip(now + .02, .035 * water); nextDrip = now + between(.12, .9); }
     if (now > nextSpark) { if (inside || camp > .3) crackle(now + .02); nextSpark = now + between(.15, 1.1); }

@@ -60,6 +60,8 @@ export function makeCat({ parent, route, free, floorAt, indoors, hens, bunny }) 
   Object.assign(o, {
     play(name) { if (o.high) return; todo.length = 0; step = null; o.climbed = false; play(name); },
     // stays where he is to be stroked. False: he is up somewhere, and starts to climb down
+    // he calls her in passing: she answers, and sometimes she comes along
+    hail() { events.push('meow'); if (!o.high && o.pause <= 0 && !step?.hunt && step?.jump === undefined && !(Math.max(U.rain.value, U.fall.value) > 0.25) && R() < 0.6) { todo.length = 0; step = null; play('hero'); } },
     call() { if (step?.hunt) step = null; if (o.high || step?.p) { if (o.high && !o.coming) { todo.length = 0; if (step?.wait !== undefined) step = null; o.coming = true; if (o.seat || (o.high === 'roof' ? o.y > 1.6 : o.y > 2.15)) down(); else o.coming = false; } if (o.high || step?.jump !== undefined) return false; } o.pause = 14; return true; },
     update(time, dt, age, laid) {
       const bad = Math.max(U.rain.value, U.fall.value) > 0.25, night = U.night.value > 0.7; let v = 0, lying = false, eating = false, wantPitch = 0, jumping = 0; sit = Math.max(0, sit - dt * 5);
